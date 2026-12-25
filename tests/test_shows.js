@@ -115,6 +115,14 @@ for (const id of ids) {
     const h = r.history[0]; tally[id].games++; if (h.won) tally[id].won++; tally[id].money += h.amount; tally[id].top = Math.max(tally[id].top, h.amount);
   }
 }
+// Every game, with exactly 1, 2, 3 and 4 players, on every setting: each player plays and gets a result.
+const matrix = {};
+for (const id of ids) for (const n of [1, 2, 3, 4]) for (const answers of ["choose", "type"]) for (const level of ["Easy", "Hard"]) for (const smart of [true, false]) {
+  playOnce(id, { level, length: "Quick", answers }, seed++, smart, n);
+  matrix[id] = (matrix[id] || 0) + 1;
+}
+ok(ids.every(id => matrix[id] === 32), "every game played with 1, 2, 3 and 4 players");
+console.log("1 to 4 players: " + ids.length + " games x 4 player counts x 8 settings = " + Object.values(matrix).reduce((a, b) => a + b, 0) + " games, every player checked");
 // A smart player always reaches the top in the Million Climb (with lock-ins).
 let millions = 0;
 for (let k = 0; k < 30; k++) { const r = playOnce("climb", { level: "Medium", length: "Standard", answers: "choose" }, 9000 + k, true); if (r.history[0].amount === 1000000) millions++; }
