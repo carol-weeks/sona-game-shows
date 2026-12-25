@@ -20,7 +20,7 @@ stdenv.mkDerivation {
     runHook preInstall
     d=$out/share/sona-game-shows
     mkdir -p $d/www $d/linux $out/bin
-    cp www/sounds.js www/board.js www/surveys.js www/climb.js www/school.js www/prices.js www/shows.js $d/www/
+    cp www/sounds.js www/board.js www/surveys.js www/climb.js www/school.js www/prices.js www/spelling.js www/highland.js www/shows.js $d/www/
     cp linux/main.js linux/makesounds.js linux/speak_helper.py linux/app_voices.py $d/linux/
     cat > $out/bin/sona-game-shows <<SH
     #!${stdenv.shell}

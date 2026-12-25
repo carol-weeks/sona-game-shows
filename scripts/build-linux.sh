@@ -70,7 +70,7 @@ D=$DATA/sona-game-shows-program
 say "Installing into $D."
 rm -rf "$D.new"
 mkdir -p "$D.new/www" "$D.new/linux" "$BIN" "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
-cp "$SRC"/www/sounds.js "$SRC"/www/board.js "$SRC"/www/surveys.js "$SRC"/www/climb.js "$SRC"/www/school.js "$SRC"/www/prices.js "$SRC"/www/shows.js "$D.new/www/"
+cp "$SRC"/www/sounds.js "$SRC"/www/board.js "$SRC"/www/surveys.js "$SRC"/www/climb.js "$SRC"/www/school.js "$SRC"/www/prices.js "$SRC"/www/spelling.js "$SRC"/www/highland.js "$SRC"/www/shows.js "$D.new/www/"
 cp "$SRC"/linux/main.js "$SRC"/linux/makesounds.js "$SRC"/linux/speak_helper.py "$SRC"/linux/app_voices.py "$D.new/linux/"
 cp "$SRC/LICENSE" "$D.new/"
 rm -rf "$D"; mv "$D.new" "$D"

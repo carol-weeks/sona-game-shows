@@ -15,9 +15,9 @@ const HERE = GLib.path_get_dirname(System.programPath || System.programInvocatio
 const WWW = GLib.getenv("GAME_SHOWS_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const SILENT = !!GLib.getenv("GAME_SHOWS_SILENT");   // tests: no speech, no sound
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
-const FILES = ["sounds.js", "board.js", "surveys.js", "climb.js", "school.js", "prices.js", "shows.js"];
+const FILES = ["sounds.js", "board.js", "surveys.js", "climb.js", "school.js", "prices.js", "spelling.js", "highland.js", "shows.js"];
 const NS = (0, eval)(FILES.map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ VERSION, APP_NAME, SHOWS, MINIS, BADGES, SK, HELP_TEXT, startShow, makeRng, newRecord, fixRecord, dollars })");
+  "\n;({ VERSION, APP_NAME, SHOWS, MINIS, BADGES, SK, HELP_TEXT, startShow, makeRng, newRecord, fixRecord, dollars, Session, newGame, savedLine, showTitle })");
 const NAME = NS.APP_NAME;
 
 // ---- Settings and profiles ---------------------------------------------------------------
@@ -94,7 +94,8 @@ class Win {
     this.win.show_all();
   }
   // ---- helpers
-  say(text, urgent) { if (!text) return; this.lastText = text; this.status.set_text(text); if (this.settings.speech) this.speaker.say(text, urgent, this.settings.rate); }
+  // spoken: what the host says, when it differs from what is shown (the Spelling Bee word). It is spoken even if the voice is off.
+  say(text, urgent, spoken) { if (!text) return; this.lastText = spoken || text; this.status.set_text(text); if (spoken) this.speaker.say(spoken, urgent, this.settings.rate); else if (this.settings.speech) this.speaker.say(text, urgent, this.settings.rate); }
   name(widget, name, desc) {
     const acc = widget.get_accessible();
     if (acc) { if (name) Atk.Object.prototype.set_name.call(acc, name); if (desc) Atk.Object.prototype.set_description.call(acc, desc); }
@@ -156,7 +157,7 @@ class Win {
       : "window, viewport { background: #fff7e0; color: #1d1442; } button { background: #ffffff; color: #1d1442; border: 2px solid #4b2a99; border-radius: 12px; } button:focus { background: #ffe9a8; outline: 4px solid #1c71d8; } .current { background: #ffd966; font-weight: bold; } .status { background: #efe6ff; } .reading { background: #ffffff; padding: 12px; } .title { color: #4b2a99; }";
     this.css.load_from_data(`* { font-size: ${size}px; } .title { font-size: ${size + 10}px; font-weight: bold; } .big { font-size: ${size + 4}px; font-weight: bold; } button { padding: 8px; } ${colors}`);
   }
-  persist() { if (this.user) saveStore(this.store); return true; }
+  persist() { return saveStore(this.store); }
   rec() { const u = this.user ? this.store.users[this.user] : null; if (!u) { this.guest = NS.fixRecord(this.guest); return this.guest; } u.record = NS.fixRecord(u.record); return u.record; }
   openTab(id) {
     if (!this.signedIn) return;
@@ -181,9 +182,9 @@ class Win {
     this.page("password", "Password for " + name, [box, ok, this.button("_Back", () => this.signInPage())], e, () => this.signInPage(), null);
     this.say("Type the password for " + name + ", then press Enter.", true);
   }
-  newProfilePage(keepGuest) {
+  newProfilePage(keepGuest, made) {
     const [nb, name] = this.entry("_Name:", false), [pb, pin] = this.entry("_Password (you can leave it empty):", true), [pb2, pin2] = this.entry("_Type the password again:", true);
-    const back = () => (this.signedIn ? this.accountPage() : this.signInPage());
+    const back = () => (made ? this.showsPage() : this.signedIn ? this.accountPage() : this.signInPage());
     const make = this.button("_Make my profile", () => {
       const n = name.get_text().trim(); let err = "";
       if (!n) err = "Type your name first."; else if (n.length > 30) err = "Use a shorter name, 30 letters or fewer.";
@@ -193,6 +194,7 @@ class Win {
       const salt = pin.get_text() ? GLib.uuid_string_random() : "";
       this.store.users[n] = { salt: salt, hash: salt ? hashPin(pin.get_text(), salt) : "", settings: fillSettings({}), record: keepGuest && !this.user ? this.guest : NS.newRecord() };
       if (!saveStore(this.store)) this.say("Your profile could not be saved to disk.", true);
+      if (made) { this.audio.play("hello"); made(n); return; }
       this.useProfile(n, true);
     });
     name.connect("activate", () => pin.grab_focus());
@@ -210,10 +212,11 @@ class Win {
   showsPage(greet) {
     const r = this.rec(), st = this.settings;
     const items = NS.SHOWS.map((s, i) => this.plain((i + 1) + ". " + s.title + (r.best[s.id] ? ". Your best: " + NS.dollars(r.best[s.id]) : ""), () => this.startPage(s.id), s.about));
-    const minis = this.plain("6. Pricing Mini Games", () => this.minisPage(), "Play the eight pricing games from Sona Price Party on their own");
-    this.page("shows", "Shows", [this.label("Your Sona Bank: " + NS.dollars(r.bank) + ". Choose a show. Level: " + st.level + ". Game length: " + st.length + ". Answers: " + (st.answers === "type" ? "typed" : "chosen from a list") + ". Change these in Settings."), ...items, minis], items[0], null, "shows");
-    this.keyFn = k => { const n = parseInt(k, 10); if (n >= 1 && n <= 5) { this.startPage(NS.SHOWS[n - 1].id); return true; } if (n === 6) { this.minisPage(); return true; } return false; };
-    this.say((greet ? greet + " " : "") + "Shows. Your Sona Bank has " + NS.dollars(r.bank) + ". Press 1 to 5 for a show, or 6 for the Pricing Mini Games.", true);
+    const minis = this.plain((NS.SHOWS.length + 1) + ". Pricing Mini Games", () => this.minisPage(), "Play the eight pricing games from Sona Price Party on their own");
+    const sg = this.savedGames(), saved = Object.keys(sg).map(k => this.plain(NS.savedLine(sg[k]), () => this.resume(k)));
+    this.page("shows", "Shows", [...saved, this.label("Your Sona Bank: " + NS.dollars(r.bank) + ". Choose a show. Level: " + st.level + ". Game length: " + st.length + ". Answers: " + (st.answers === "type" ? "typed" : "chosen from a list") + ". Change these in Settings."), ...items, minis], saved[0] || items[0], null, "shows");
+    this.keyFn = k => { const n = parseInt(k, 10); if (n >= 1 && n <= NS.SHOWS.length) { this.startPage(NS.SHOWS[n - 1].id); return true; } if (n === NS.SHOWS.length + 1) { this.minisPage(); return true; } return false; };
+    this.say((greet ? greet + " " : "") + "Shows. Your Sona Bank has " + NS.dollars(r.bank) + ". " + (saved.length ? saved.length + " saved game" + (saved.length > 1 ? "s are" : " is") + " waiting at the top. " : "") + "Press 1 to " + NS.SHOWS.length + " for a show, or " + (NS.SHOWS.length + 1) + " for the Pricing Mini Games.", true);
   }
   minisPage() {
     const r = this.rec(), items = NS.MINIS.map((m, i) => this.plain((i + 1) + ". " + m.title + (r.minisWon.indexOf(m.id) >= 0 ? ", won before" : ""), () => this.startPage(m.id), m.about));
@@ -221,17 +224,73 @@ class Win {
     this.keyFn = k => { const n = parseInt(k, 10); if (n >= 1 && n <= NS.MINIS.length) { this.startPage(NS.MINIS[n - 1].id); return true; } return false; };
     this.say("Pricing Mini Games. Press 1 to 8, or choose one.", true);
   }
-  isShow() { return NS.SHOWS.some(s => s.id === this.current); }
+  isShow(id) { return NS.SHOWS.some(s => s.id === (id || this.current)); }
   backToList() { if (this.isShow()) this.showsPage(); else this.minisPage(); }
+  savedGames() { const u = this.user ? this.store.users[this.user] : null; if (!u) return {}; if (!u.saved || typeof u.saved !== "object") u.saved = {}; return u.saved; }
+  // ---- players: 1 to 4 people take turns on this computer
   startPage(id) {
     this.current = id;
-    const st = this.settings, ctx = { rng: this.rng, level: st.level, length: st.length, answers: st.answers, rec: this.rec(), save: () => this.persist() };
-    this.showScreen(NS.startShow(id, ctx));
+    const title = NS.showTitle(id), me = this.user || "Guest", first = [{ name: me, guest: !this.user }];
+    const bs = [1, 2, 3, 4].map(n => this.plain(n + (n === 1 ? " player, just " + me : " players"), () => n === 1 ? this.startGame(id, first) : this.choosePlayer(id, first, n), "Key " + n));
+    const kids = [this.label("How many players? Up to four people can take turns on this computer. Each player signs in, or plays as a guest.")].concat(bs);
+    if (this.user && this.savedGames()[id]) kids.unshift(this.label("You already have a saved game of " + title + ". Starting a new one replaces it."));
+    kids.push(this.button("_Back", () => this.backToList()));
+    this.page("players", title, kids, bs[0], () => this.backToList(), this.isShow(id) ? "shows" : "minis");
+    this.keyFn = k => { const n = parseInt(k, 10); if (n >= 1 && n <= 4) { bs[n - 1].clicked(); return true; } return false; };
+    this.say(title + ". How many players? Press 1, 2, 3 or 4.", true);
   }
-  act(fn) {
-    let next;
-    try { next = fn(); } catch (e) { logError(e); this.say("Something went wrong: " + e.message, true); return; }
-    this.showScreen(next);
+  choosePlayer(id, chosen, total) {
+    const k = chosen.length + 1, title = NS.showTitle(id);
+    if (k > total) { this.startGame(id, chosen); return; }
+    const taken = chosen.map(c => c.name.toLowerCase()), add = entry => this.choosePlayer(id, chosen.concat([entry]), total);
+    const again = () => this.choosePlayer(id, chosen, total);
+    const names = Object.keys(this.store.users).filter(n => taken.indexOf(n.toLowerCase()) < 0).sort((a, b) => a.localeCompare(b));
+    const people = names.map(n => this.plain(n, () => {
+      const u = this.store.users[n]; if (!u.salt) { add({ name: n }); return; }
+      const [box, e] = this.entry("_Password for " + n + ":", true);
+      const ok = this.button("_Sign in", () => { if (hashPin(e.get_text(), u.salt) === u.hash) add({ name: n }); else { this.audio.play("wrong"); this.say("That password is not right. Try again.", true); e.set_text(""); e.grab_focus(); } });
+      e.connect("activate", () => ok.clicked());
+      this.page("password", "Password for " + n, [box, ok, this.button("_Back", again)], e, again, null);
+      this.say(n + ", type your password, then press Enter.", true);
+    }, this.store.users[n].salt ? "Has a password" : null));
+    let guestName = "Player " + k; while (taken.indexOf(guestName.toLowerCase()) >= 0) guestName += " B";
+    const guest = this.plain("Play as a guest, " + guestName, () => add({ name: guestName, guest: true }), "Winnings are not saved");
+    const fresh = this.button("Make a _new profile", () => this.newProfilePage(false, n => add({ name: n })));
+    this.page("pick", title + ": player " + k, [this.label("Who is player " + k + " of " + total + "? Choose a profile, play as a guest, or make a new profile.")].concat(people, [guest, fresh, this.button("_Back", () => this.startPage(id))]), people[0] || guest, () => this.startPage(id), null);
+    this.say("Who is player " + k + "? " + (names.length ? "Choose a name, " : "") + "play as a guest, or make a new profile.", true);
+  }
+  playersFor(entries) {
+    return entries.map((e, i) => {
+      if (!e.guest && this.store.users[e.name]) { const u = this.store.users[e.name]; u.record = NS.fixRecord(u.record); return { name: e.name, rec: u.record }; }
+      return { name: e.name, rec: i === 0 ? this.rec() : NS.newRecord() };
+    });
+  }
+  // ---- playing a game
+  startGame(id, entries) {
+    this.current = id;
+    const game = NS.newGame(id, this.settings, entries, (Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
+    this.run(() => new NS.Session(game, this.playersFor(entries), () => this.persist()));
+  }
+  resume(id) {
+    const game = this.savedGames()[id];
+    this.current = id;
+    this.run(() => new NS.Session(JSON.parse(JSON.stringify(game)), this.playersFor(game.names), () => this.persist()),
+      () => { delete this.savedGames()[id]; this.persist(); this.showsPage(); this.say("Sorry, that saved game could not be continued, so it was removed.", true); });
+  }
+  run(make, failed) {
+    try { this.sess = make(); } catch (e) { logError(e); if (failed) failed(); else this.say("Something went wrong: " + e.message, true); return; }
+    this.keep(); this.showScreen(this.sess.screen);
+  }
+  // Saves the game after every move, for the signed-in player. A finished game is removed.
+  keep() {
+    const sess = this.sess;
+    if (!this.user || !sess || sess.game.names[0].guest) return;
+    if (sess.screen.done) delete this.savedGames()[sess.game.show]; else this.savedGames()[sess.game.show] = sess.game;
+    this.persist();
+  }
+  act(move) {
+    try { if (move.t !== undefined) this.sess.type(move.t); else this.sess.choose(move.c); } catch (e) { logError(e); this.say("Something went wrong: " + e.message, true); return; }
+    this.keep(); this.showScreen(this.sess.screen);
   }
   // ---- one screen of a show
   showScreen(scr) {
@@ -240,26 +299,33 @@ class Win {
     let focus = null;
     if (scr.input) {
       const [box, e] = this.entry(scr.input.label.replace(/_/g, " ") + ":", false);
-      const send = () => { if (!e.get_text().trim()) { this.audio.play("wrong"); this.say("Type something first. " + scr.input.label + ".", true); e.grab_focus(); return; } const t = e.get_text(); this.act(() => scr.input.go(t)); };
+      const send = () => { if (!e.get_text().trim()) { this.audio.play("wrong"); this.say("Type something first. " + scr.input.label + ".", true); e.grab_focus(); return; } this.act({ t: e.get_text() }); };
       e.connect("activate", send);
       kids.push(box, this.button("_Enter", send));
       focus = e;
     }
-    const bs = scr.choices.map((c, i) => this.plain((i < 9 ? (i + 1) + ". " : "") + c.label, () => this.act(() => c.go())));
+    const bs = scr.choices.map((c, i) => this.plain((i < 9 ? (i + 1) + ". " : "") + c.label, () => this.act({ c: i })));
     kids.push(...bs);
-    kids.push(this.button("_Hear it again", () => this.say(scr.text, true), "Key R"));
-    if (scr.done) kids.push(this.button("_Back to the list", () => this.backToList()));
-    else kids.push(this.button("_Leave the show", () => { this.speaker.stop(); this.backToList(); }, "Money from this show is not kept"));
+    kids.push(this.button("_Hear it again", () => this.say(scr.text, true, scr.say), "Key R"));
+    const canSave = this.user && !this.sess.game.names[0].guest;
+    if (scr.done) {
+      const again = this.button("_Play again with the same players", () => this.startGame(this.sess.game.show, this.sess.game.names));
+      kids.push(again, this.button("_Back to the list", () => this.backToList()));
+      if (!bs.length && !focus) focus = again;
+    } else {
+      if (canSave) kids.push(this.button("_Save and leave", () => { this.speaker.stop(); this.keep(); this.backToList(); this.say("Saved. Find it under Continue on the Shows page.", true); }, "Continue later from the Shows page"));
+      kids.push(this.button(canSave ? "_Leave and delete this game" : "_Leave the show", () => { this.speaker.stop(); if (canSave) { delete this.savedGames()[this.sess.game.show]; this.persist(); } this.backToList(); }, "Money from this game is not kept"));
+    }
     this.page("play", scr.title, kids, focus || bs[0], () => this.backToList(), this.isShow() ? "shows" : "minis");
     this.keyFn = k => {
       const n = parseInt(k, 10);
-      if (n >= 1 && n <= Math.min(9, scr.choices.length)) { this.audio.play("click", 0.5); this.act(() => scr.choices[n - 1].go()); return true; }
-      if (k === "r" || k === "R") { this.say(scr.text, true); return true; }
+      if (n >= 1 && n <= Math.min(9, scr.choices.length)) { this.audio.play("click", 0.5); this.act({ c: n - 1 }); return true; }
+      if (k === "r" || k === "R") { this.say(scr.text, true, scr.say); return true; }
       return false;
     };
     if (scr.sound) this.audio.play(scr.sound);
     (scr.sounds || []).forEach(([ms, n]) => { if (ms) this.later(ms, () => this.audio.play(n)); else this.audio.play(n); });
-    this.say(scr.text, true);
+    this.say(scr.text, true, scr.say);
   }
   // ---- my bank
   bankPage() {
@@ -349,7 +415,7 @@ class Win {
     if (name === "F1") { if (this.pageId !== "help") this.helpPage(this.signedIn ? () => this.showsPage() : () => this.signInPage()); return true; }
     if (name === "F2") { st.speech = !st.speech; this.persist(); if (!st.speech) this.speaker.stop(); this.speaker.say(st.speech ? "Voice on." : "Voice off.", true, st.rate); return true; }
     if (name === "F3") { st.sounds = !st.sounds; this.persist(); this.say(st.sounds ? "Sound effects on." : "Sound effects off.", true); return true; }
-    if (name === "F5") { if (this.lastText) this.say(this.lastText, true); return true; }
+    if (name === "F5") { if (this.pageId === "play" && this.shown) this.say(this.shown.text, true, this.shown.say); else if (this.lastText) this.say(this.lastText, true); return true; }
     if (ctrl && /^[1-6]$/.test(name) && this.signedIn) { this.openTab(TABS[parseInt(name, 10) - 1][0]); return true; }
     if (name === "Escape") { this.speaker.stop(); if (this.backFn) this.backFn(); return true; }
     const focus = this.win.get_focus(), typing = focus instanceof Gtk.Entry || focus instanceof Gtk.TextView;
@@ -364,35 +430,62 @@ function logError(e) { try { printerr("Sona Game Shows: " + e.message + "\n" + e
 // A check for tests: play every show and mini game on a hidden screen, with the keys, then quit.
 function selfTest(w) {
   const check = (c, m) => { if (!c) throw new Error("self test: " + m); };
-  w.useProfile(null);
-  for (const t of TABS) w.openTab(t[0]);
-  let screens = 0;
-  for (const answers of ["choose", "type"]) {
-    w.settings.answers = answers; w.settings.length = "Quick";
-    for (const s of NS.SHOWS.concat(NS.MINIS)) {
-      w.startPage(s.id);
-      let guard = 0;
-      while (!w.shown.done && guard++ < 600) {
-        screens++;
-        const sc = w.shown;
-        check(w.pageId === "play", "a show page is open");
-        if (sc.input) {
-          const e = w.win.get_focus();
-          check(e instanceof Gtk.Entry, "the answer box has focus in " + s.id);
-          e.set_text(/bet|bid/i.test(sc.input.label) ? "100" : /cents/.test(sc.input.label) ? "3.49" : "mars"); e.activate();
-        } else {
-          const real = sc.choices.map((c, i) => i).filter(i => !/^Hear |^Walk away|^Help:/.test(sc.choices[i].label) && i < 9);
-          check(real.length || sc.choices.length, "choices on " + sc.title);
-          const i = real.length ? real[guard % real.length] : 0;
-          if (i < 9) check(w.keyFn(String(i + 1)), "number key chooses on " + sc.title); else w.act(() => sc.choices[i].go());
-        }
+  // Play until the end with the number keys and the answer box.
+  const playOut = (label) => {
+    let guard = 0, screens = 0;
+    while (!w.shown.done && guard++ < 800) {
+      screens++;
+      const sc = w.shown;
+      check(w.pageId === "play", "a show page is open in " + label);
+      if (sc.input) {
+        const e = w.win.get_focus();
+        check(e instanceof Gtk.Entry, "the answer box has focus in " + label);
+        e.set_text(/bet|bid/i.test(sc.input.label) ? String(20 + Math.floor(Math.random() * 900)) : /cents/.test(sc.input.label) ? "3.49" : "mars"); e.activate();
+      } else {
+        const real = sc.choices.map((c, i) => i).filter(i => i < 9 && !/^Hear |^Walk away|^Help:/.test(sc.choices[i].label));
+        const i = real.length ? real[guard % real.length] : 0;
+        check(w.keyFn(String(i + 1)), "number key chooses on " + sc.title);
       }
-      check(w.shown.done, s.id + " finished");
     }
-  }
-  check(w.rec().history.length === 2 * (NS.SHOWS.length + NS.MINIS.length), "every show was saved: " + w.rec().history.length);
+    check(w.shown.done, label + " finished");
+    return screens;
+  };
+  // Make two profiles, one with a password.
+  w.store.users.Sam = { salt: "", hash: "", settings: fillSettings({}), record: NS.newRecord() };
+  w.store.users.Lee = { salt: "s1", hash: hashPin("pw", "s1"), settings: fillSettings({}), record: NS.newRecord() };
+  w.useProfile("Sam");
+  for (const t of TABS) w.openTab(t[0]);
+  let screens = 0, games = 0;
+  const all = NS.SHOWS.concat(NS.MINIS);
+  all.forEach((s, n) => {
+    for (const answers of ["choose", "type"]) {
+      w.settings.answers = answers; w.settings.length = "Quick";
+      const count = answers === "choose" ? 1 : 1 + (n % 4);
+      w.startPage(s.id);
+      check(w.pageId === "players" && w.keyFn(String(count)), "players page for " + s.id);
+      for (let k = 2; k <= count; k++) { check(w.pageId === "pick", "choose player " + k); const g = w.stack.get_visible_child().get_child().get_child().get_children().filter(x => x instanceof Gtk.Button && /^Play as a guest/.test(x.get_label())); check(g.length === 1, "guest button"); g[0].clicked(); }
+      screens += playOut(s.id + " with " + count); games++;
+      check(!w.savedGames()[s.id], s.id + " is not saved after it ends");
+      if (count > 1) check(/Final standings/.test(w.shown.text), s.id + " reads the standings");
+    }
+  });
+  check(w.rec().history.length === games, "every show was saved for Sam: " + w.rec().history.length);
+  // Lee joins with a password; save and leave partway; continue exactly; finish.
+  w.startPage("board"); w.keyFn("2");
+  const lee = w.stack.get_visible_child().get_child().get_child().get_children().filter(x => x instanceof Gtk.Button && x.get_label() === "Lee")[0];
+  check(lee, "Lee is offered"); lee.clicked();
+  check(w.pageId === "password", "Lee's password is asked"); const pe = w.win.get_focus(); pe.set_text("pw"); pe.activate();
+  check(w.pageId === "play", "two player game started");
+  for (let i = 0; i < 3; i++) w.keyFn("1");
+  const before = w.shown.text;
+  check(w.savedGames().board && w.savedGames().board.actions.length === 3, "saved after every move: " + (w.savedGames().board && w.savedGames().board.actions.length));
+  w.showsPage(); w.resume("board");
+  check(w.shown.text === before, "continued exactly where it was left");
+  screens += playOut("saved board");
+  check(w.store.users.Lee.record.history.length === 1 && !w.savedGames().board, "Lee's winnings saved and the finished game removed");
+  check(JSON.parse(readText(PROFILES)).users.Lee.record.history.length === 1, "written to disk");
   w.bankPage(); w.clearPage(); w.accountPage(); w.settingsPage(); w.helpPage(() => {}); w.signInPage(); w.newProfilePage();
-  print("SELFTEST OK " + (NS.SHOWS.length + NS.MINIS.length) + " shows and mini games, twice, " + screens + " screens, bank " + NS.dollars(w.rec().bank));
+  print("SELFTEST OK " + games + " games of " + all.length + " shows and mini games with 1 to 4 players, save and continue, " + screens + " screens");
   w.quit();
 }
 const app = new Gtk.Application({ application_id: APP_ID, flags: Gio.ApplicationFlags.FLAGS_NONE });

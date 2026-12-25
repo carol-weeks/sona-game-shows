@@ -9,7 +9,7 @@ const native = window.AppNative || null;
 const KEY = "sonagameshows";
 function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.users) return v; } catch (e) { /* none yet */ } return { last: null, users: {} }; }
 const P = load();
-function persist() { if (!user) return true; try { localStorage.setItem(KEY, JSON.stringify(P)); return true; } catch (e) { say("Could not save. The storage for this app may be full.", true); return false; } }
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(P)); return true; } catch (e) { say("Could not save. The storage for this app may be full.", true); return false; } }
 const READER = !!(native && native.isScreenReaderOn && native.isScreenReaderOn());
 const DEFAULTS = { speech: true, rate: 1, sounds: true, effectsVolume: 80, level: "Medium", length: "Standard", answers: "choose", big: false, contrast: false };
 function fillSettings(s) { s = s || {}; for (const k in DEFAULTS) if (!(k in s)) s[k] = DEFAULTS[k]; for (const k of Object.keys(s)) if (!(k in DEFAULTS)) delete s[k]; return s; }
@@ -29,11 +29,11 @@ function speak(text, urgent) {
   if (native && native.speak) native.speak(text, S.rate, !!urgent);
   else if (window.speechSynthesis) { if (urgent) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = S.rate; u.lang = "en-US"; speechSynthesis.speak(u); }
 }
-function say(text, urgent) {
+function say(text, urgent, spoken) {
   if (!text) return;
-  lastText = text; alt = !alt;
+  lastText = spoken || text; alt = !alt;
   $("status").textContent = text + (alt ? "" : " ");
-  speak(text, urgent);
+  if (spoken) { const was = S.speech; S.speech = true; speak(spoken, urgent); S.speech = was; } else speak(text, urgent);
 }
 function hush() { if (native && native.stop) native.stop(); else if (window.speechSynthesis) speechSynthesis.cancel(); }
 
@@ -105,15 +105,16 @@ function signIn(n) {
   page("password", "Password for " + n, [el("label", { for: "pw", text: "Password" }), inp, btn("Sign in", go), btn("Back", () => signInPage())], inp, () => signInPage(), null);
   say("Type the password for " + n + ", then press Sign in.", true);
 }
-function newProfilePage(keepGuest) {
+function newProfilePage(keepGuest, made) {
   const name = el("input", { type: "text", id: "nm", maxlength: "30", autocomplete: "off" }), pw = el("input", { type: "password", id: "p1" }), pw2 = el("input", { type: "password", id: "p2" });
-  const back = () => (signedIn ? accountPage() : signInPage());
+  const back = () => (made ? showsPage() : signedIn ? accountPage() : signInPage());
   const make = btn("Make my profile", async () => {
     const n = name.value.trim(); let err = "";
     if (!n) err = "Type your name first."; else if (Object.keys(P.users).some(k => k.toLowerCase() === n.toLowerCase())) err = "There is already a profile called " + n + "."; else if (pw.value !== pw2.value) err = "The two passwords are not the same.";
     if (err) { play("wrong"); say(err, true); return; }
     const salt = pw.value ? Math.random().toString(36).slice(2) + Date.now().toString(36) : "";
     P.users[n] = { salt: salt, hash: salt ? await hashPin(pw.value, salt) : "", settings: fillSettings({}), record: keepGuest && !user ? guest : newRecord() };
+    if (made) { persist(); play("hello"); made(n); return; }
     user = n; persist(); useProfile(n, true);
   });
   page("newprofile", "New profile", [el("label", { for: "nm", text: "Your name" }), name, el("label", { for: "p1", text: "Password (you can leave it empty)" }), pw, el("label", { for: "p2", text: "Type the password again" }), pw2, make, btn("Back", back)], name, back, null);
@@ -130,10 +131,11 @@ function useProfile(n, fresh) {
 // ---- The list of shows ------------------------------------------------------------------------------
 function showsPage(greet) {
   const r = rec(), items = SHOWS.map((s, i) => btn((i + 1) + ". " + s.title + (r.best[s.id] ? ". Your best: " + dollars(r.best[s.id]) : ""), () => startPage(s.id), s.about));
-  const minis = btn("6. Pricing Mini Games", () => minisPage(), "Play the eight pricing games from Sona Price Party on their own");
-  page("shows", "Shows", [p_("Your Sona Bank: " + dollars(r.bank) + ". Choose a show. Level: " + S.level + ". Game length: " + S.length + ". Answers: " + (S.answers === "type" ? "typed" : "chosen from a list") + ". Change these in Settings."), ...items, minis], items[0], null, "shows");
-  keyFn = e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= 5) { startPage(SHOWS[n - 1].id); return true; } if (n === 6) { minisPage(); return true; } return false; };
-  say((greet ? greet + " " : "") + "Shows. Your Sona Bank has " + dollars(r.bank) + ". Press 1 to 5 for a show, or 6 for the Pricing Mini Games.", true);
+  const minis = btn((SHOWS.length + 1) + ". Pricing Mini Games", () => minisPage(), "Play the eight pricing games from Sona Price Party on their own");
+  const saved = user ? Object.keys(savedGames()).map(k => btn(savedLine(savedGames()[k]), () => resume(k))) : [];
+  page("shows", "Shows", [...saved, p_("Your Sona Bank: " + dollars(r.bank) + ". Choose a show. Level: " + S.level + ". Game length: " + S.length + ". Answers: " + (S.answers === "type" ? "typed" : "chosen from a list") + ". Change these in Settings."), ...items, minis], saved[0] || items[0], null, "shows");
+  keyFn = e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= SHOWS.length) { startPage(SHOWS[n - 1].id); return true; } if (n === SHOWS.length + 1) { minisPage(); return true; } return false; };
+  say((greet ? greet + " " : "") + "Shows. Your Sona Bank has " + dollars(r.bank) + ". " + (saved.length ? saved.length + " saved game" + (saved.length > 1 ? "s are" : " is") + " waiting at the top. " : "") + "Press 1 to " + SHOWS.length + " for a show, or " + (SHOWS.length + 1) + " for the Pricing Mini Games.", true);
 }
 function minisPage() {
   const r = rec(), items = MINIS.map((m, i) => btn((i + 1) + ". " + m.title + (r.minisWon.indexOf(m.id) >= 0 ? ", won before" : ""), () => startPage(m.id), m.about));
@@ -141,18 +143,73 @@ function minisPage() {
   keyFn = e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= MINIS.length) { startPage(MINIS[n - 1].id); return true; } return false; };
   say("Pricing Mini Games. Press 1 to 8, or choose one.", true);
 }
+// ---- Players: 1 to 4 people take turns on this device ---------------------------------------------
+function savedGames() { const u = user ? P.users[user] : null; if (!u) return {}; if (!u.saved || typeof u.saved !== "object") u.saved = {}; return u.saved; }
 function startPage(id) {
   current = id;
-  const ctx = { rng: rng, level: S.level, length: S.length, answers: S.answers, rec: rec(), save: persist };
-  showScreen(startShow(id, ctx));
+  const title = showTitle(id), me = user || "Guest";
+  const bs = [1, 2, 3, 4].map(n => btn(n + (n === 1 ? " player, just " + me : " players"), () => n === 1 ? startGame(id, [{ name: me, guest: !user }]) : choosePlayer(id, [{ name: me, guest: !user }], n)));
+  const kids = [p_("How many players? Up to four people can take turns on this device. Each player signs in, or plays as a guest.")].concat(bs);
+  if (user && savedGames()[id]) kids.unshift(p_("You already have a saved game of " + title + ". Starting a new one replaces it."));
+  kids.push(btn("Back", back));
+  page("players", title, kids, bs[0], back, isShow(id) ? "shows" : "minis");
+  keyFn = e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= 4) { bs[n - 1].click(); return true; } return false; };
+  say(title + ". How many players? Press 1, 2, 3 or 4.", true);
 }
-// ---- One screen of a show ---------------------------------------------------------------------------
-let current = null, shown = null;
-function back() { return SHOWS.some(s => s.id === current) ? showsPage() : minisPage(); }
-function act(go, arg, inp) {
-  let next;
-  try { next = inp ? inp.go(arg) : go(); } catch (e) { say("Something went wrong: " + e.message, true); return; }
-  showScreen(next);
+// Choose player number chosen.length + 1 of total.
+function choosePlayer(id, chosen, total) {
+  const k = chosen.length + 1, title = showTitle(id);
+  if (k > total) return startGame(id, chosen);
+  const taken = chosen.map(c => c.name.toLowerCase());
+  const add = entry => choosePlayer(id, chosen.concat([entry]), total);
+  const names = Object.keys(P.users).filter(n => taken.indexOf(n.toLowerCase()) < 0).sort((a, b) => a.localeCompare(b));
+  const people = names.map(n => btn(n, () => {
+    const u = P.users[n]; if (!u.salt) { add({ name: n }); return; }
+    const inp = el("input", { type: "password", id: "pw" });
+    const go = async () => { if (await hashPin(inp.value, u.salt) === u.hash) add({ name: n }); else { play("wrong"); say("That password is not right. Try again.", true); inp.value = ""; inp.focus(); } };
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+    page("password", "Password for " + n, [el("label", { for: "pw", text: "Password for " + n }), inp, btn("Sign in", go), btn("Back", () => choosePlayer(id, chosen, total))], inp, () => choosePlayer(id, chosen, total), null);
+    say(n + ", type your password, then press Sign in.", true);
+  }, (u => u.salt ? "Has a password" : "")(P.users[n])));
+  let guestName = "Player " + k; while (taken.indexOf(guestName.toLowerCase()) >= 0) guestName += " B";
+  const guest = btn("Play as a guest, " + guestName, () => add({ name: guestName, guest: true }), "Winnings are not saved");
+  const fresh = btn("Make a new profile", () => newProfilePage(false, n => add({ name: n })));
+  page("pick", title + ": player " + k, [p_("Who is player " + k + " of " + total + "? Choose a profile, play as a guest, or make a new profile.")].concat(people, [guest, fresh, btn("Back", () => startPage(id))]), people[0] || guest, () => startPage(id), null);
+  say("Who is player " + k + "? " + (names.length ? "Choose a name, " : "") + "play as a guest, or make a new profile.", true);
+}
+function playersFor(entries) {
+  return entries.map((e, i) => {
+    if (!e.guest && P.users[e.name]) { const u = P.users[e.name]; u.record = fixRecord(u.record); return { name: e.name, rec: u.record }; }
+    return { name: e.name, rec: i === 0 ? rec() : newRecord() };
+  });
+}
+// ---- Playing a game ------------------------------------------------------------------------------
+let current = null, shown = null, sess = null;
+function isShow(id) { return SHOWS.some(s => s.id === id); }
+function back() { return isShow(current) ? showsPage() : minisPage(); }
+function startGame(id, entries) {
+  current = id;
+  const game = newGame(id, S, entries, (Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
+  run(() => new Session(game, playersFor(entries), persist));
+}
+function resume(id) {
+  const game = savedGames()[id];
+  current = id;
+  run(() => new Session(JSON.parse(JSON.stringify(game)), playersFor(game.names), persist), () => { delete savedGames()[id]; persist(); say("Sorry, that saved game could not be continued, so it was removed.", true); showsPage(); });
+}
+function run(make, failed) {
+  try { sess = make(); } catch (e) { if (failed) failed(); else say("Something went wrong: " + e.message, true); return; }
+  keep(); showScreen(sess.screen);
+}
+// Saves the game after every move, for the signed-in player. A finished game is removed.
+function keep() {
+  if (!user || !sess || sess.game.names[0].guest) return;
+  if (sess.screen.done) delete savedGames()[sess.game.show]; else savedGames()[sess.game.show] = sess.game;
+  persist();
+}
+function act(move) {
+  try { if (move.t !== undefined) sess.type(move.t); else sess.choose(move.c); } catch (e) { say("Something went wrong: " + e.message, true); return; }
+  keep(); showScreen(sess.screen);
 }
 function showScreen(scr) {
   shown = scr;
@@ -160,26 +217,33 @@ function showScreen(scr) {
   let focus = null;
   if (scr.input) {
     const inp = el("input", { type: "text", id: "answer", autocomplete: "off", inputmode: scr.input.number ? "decimal" : "text", autocapitalize: "off", spellcheck: "false" });
-    const send = () => { if (!inp.value.trim()) { play("wrong"); say("Type something first. " + scr.input.label + ".", true); inp.focus(); return; } act(null, inp.value, scr.input); };
+    const send = () => { if (!inp.value.trim()) { play("wrong"); say("Type something first. " + scr.input.label + ".", true); inp.focus(); return; } act({ t: inp.value }); };
     inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); send(); } });
     kids.push(el("label", { for: "answer", text: scr.input.label }), inp, btn("Enter", send));
     focus = inp;
   }
-  const bs = scr.choices.map((c, i) => btn((i < 9 ? (i + 1) + ". " : "") + c.label, () => act(c.go)));
+  const bs = scr.choices.map((c, i) => btn((i < 9 ? (i + 1) + ". " : "") + c.label, () => act({ c: i })));
   kids.push(...bs);
-  kids.push(btn("Hear it again", () => say(scr.text, true), "Key R"));
-  if (scr.done) kids.push(btn("Back to the list", back));
-  else kids.push(btn("Leave the show", () => { hush(); back(); }, "Money from this show is not kept"));
-  page("play", scr.title, kids, focus || bs[0], back, SHOWS.some(s => s.id === current) ? "shows" : "minis");
+  kids.push(btn("Hear it again", () => say(scr.text, true, scr.say), "Key R"));
+  const canSave = user && !sess.game.names[0].guest;
+  if (scr.done) {
+    const again = btn("Play again with the same players", () => startGame(sess.game.show, sess.game.names));
+    kids.push(again, btn("Back to the list", back));
+    if (!bs.length && !focus) focus = again;
+  } else {
+    if (canSave) kids.push(btn("Save and leave", () => { hush(); keep(); back(); say("Saved. Find it under Continue on the Shows page.", true); }, "Continue later from the Shows page"));
+    kids.push(btn(canSave ? "Leave and delete this game" : "Leave the show", () => { hush(); if (canSave) { delete savedGames()[sess.game.show]; persist(); } back(); }, "Money from this game is not kept"));
+  }
+  page("play", scr.title, kids, focus || bs[0], back, isShow(current) ? "shows" : "minis");
   keyFn = e => {
     const n = parseInt(e.key, 10);
-    if (n >= 1 && n <= Math.min(9, scr.choices.length)) { play("click", 0.5); act(scr.choices[n - 1].go); return true; }
-    if (e.key === "r" || e.key === "R") { say(scr.text, true); return true; }
+    if (n >= 1 && n <= Math.min(9, scr.choices.length)) { play("click", 0.5); act({ c: n - 1 }); return true; }
+    if (e.key === "r" || e.key === "R") { say(scr.text, true, scr.say); return true; }
     return false;
   };
   if (scr.sound) play(scr.sound);
   (scr.sounds || []).forEach(([ms, n]) => { if (ms) later(ms, () => play(n)); else play(n); });
-  say(scr.text, true);
+  say(scr.text, true, scr.say);
 }
 
 // ---- My Bank: winnings, best scores, badges and history -----------------------------------------------
@@ -256,7 +320,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "F1") { e.preventDefault(); if (pageId !== "help") helpPage(signedIn ? () => showsPage() : () => signInPage()); return; }
   if (e.key === "F2") { e.preventDefault(); S.speech = !S.speech; persist(); if (!S.speech) hush(); else say("Voice on.", true); return; }
   if (e.key === "F3") { e.preventDefault(); S.sounds = !S.sounds; persist(); say(S.sounds ? "Sound effects on." : "Sound effects off.", true); return; }
-  if (e.key === "F5" && lastText) { e.preventDefault(); say(lastText, true); return; }
+  if (e.key === "F5" && lastText) { e.preventDefault(); if (shown && pageId === "play") say(shown.text, true, shown.say); else say(lastText, true); return; }
   const typing = e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
   if (keyFn && !typing && !e.ctrlKey && !e.altKey && !e.metaKey && keyFn(e)) { e.preventDefault(); return; }
   if (native && e.ctrlKey && /^[1-6]$/.test(e.key) && signedIn) { e.preventDefault(); openTab(TABS[parseInt(e.key, 10) - 1][0]); }

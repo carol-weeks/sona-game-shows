@@ -1,10 +1,22 @@
 # Sona Game Shows
 
-Five game shows and eight pricing mini games in one app, made for blind and sighted players.
+Eight game shows and eight pricing mini games in one app, made for blind and sighted players.
 Your host, Sunny, reads every screen aloud. Choose with the number keys or the buttons. Everything you win goes into one Sona Bank.
 
 It runs on Linux (GTK 3 with GJS), Android, Windows, and in any web browser, including iPhone:
 https://sona-groop.github.io/sona-game-shows/
+
+## 1 to 4 players, sign in and saved games
+
+- Every show can have 1 to 4 players, taking turns on the same device. When you start a show, choose how many players.
+- Player 1 is whoever is signed in. Players 2 to 4 each choose their own profile and type its password if it has one, make a new profile, or play as a guest. Everyone's winnings and badges go into their own Sona Bank.
+- Sona Brain Board: the player in control picks the clue and answers first. After a miss or a pass, the next player may try. Computer players fill in up to three.
+- Sona Crowd Favorites: with one player, you and a computer teammate play a computer team. With 2 to 4 players, the players make two teams and take turns answering. In the Lightning Round, both people on the winning team answer.
+- Sona Price Party: everyone bids in the bidding row, with computer players filling it up to four. Every player gets one turn on stage for a pricing game. Everyone spins the Big Wheel, and the winner bids on the showcase.
+- Sona Irish Spelling Bee: everyone spells in turn, with computer spellers filling in.
+- Sona Twenty-One Trivia: players take turns answering first, with computer players filling in up to three.
+- Sona Million Climb, Sona Back to School, Sona Highland Suitcases and the mini games: each player plays a whole game in turn, then the host reads the final standings.
+- Your game is saved after every move, for the signed-in player. Save and leave goes back to the list. The game waits under Continue at the top of the Shows page, even after the app is closed, and picks up exactly where you left it. A finished game is removed. Guests cannot save games.
 
 ## The shows
 
@@ -14,6 +26,9 @@ They play like famous TV game shows, but the names, questions, host, music and s
 - **Sona Crowd Favorites**: guess the most popular answers from the Sona crowd. Win the face-off to play the round. Three strikes and the other team can steal. The last rounds count double and triple. Win the game to play the Lightning Round: you and your teammate answer five quick questions, and 200 points wins $20,000. There are 45 questions. The crowd answers were made up for the game; they are not from a real survey.
 - **Sona Million Climb**: 15 questions up a money ladder from $100 to $1,000,000. $1,000 and $32,000 are safe. Three helps, each used once: Remove Two, Ask the Crowd and Call a Friend. From question 6 you lock in your answer. Walk away any time. There are 110 questions in five levels.
 - **Sona Price Party**: bid on prizes in the bidding row, closest without going over. Win and you play a pricing mini game. Then spin the Big Wheel, closest to one dollar without going over, with a $1,000 bonus for exactly one dollar. The winner bids on a showcase, and within $250 wins both showcases.
+- **Sona Irish Spelling Bee**: spell your way across Ireland, from the village hall in Dingle, through Galway, Kilkenny Castle and Cork, to the grand final in Dublin. The pronouncer says each word, but the word is never shown on the screen. Ask to hear it again, for the definition, or for a sentence. Miss a word and you are out at the end of the round, unless everyone misses. The last speller standing must spell one more word to win. There are 120 words in five rounds, and the final round has English words that came from Irish, like smithereens, galore and banshee. The word is spoken even when the host voice is turned off, because it is not on the screen.
+- **Sona Highland Suitcases**, set in Scotland: three people from around Scotland, like a sheep farmer from Skye or a boat captain on Loch Ness, hope to win a date with you. Choose who you'd like to meet and what would bother you most. Each person opens a small, a medium and a large suitcase with a secret inside. You send one home after the medium suitcases and one after the large. Then you open one of your own suitcases, and your last pick decides. A yes wins a date, like a boat trip on Loch Ness or a weekend on Skye, and picking your best match of the three adds a bonus. Every secret is clean and friendly.
+- **Sona Twenty-One Trivia**: a card is turned up and a question is asked. Answer it right to win the card, then keep it or give it to another player. Get 21, or the closest without going over, and stay when you like. If the deck runs out, the closest to 21 wins the round. The winner plays the bonus round: place each card on one of three hands, and every hand that makes exactly 21 raises the prize, up to $100,000.
 - **Sona Back to School**: ten questions, two from each grade, first to fifth. Choose a classmate who can help: Peek at their answer, Copy it, or be Saved once. $25,000 is safe. Answer all ten for $500,000, then try the million dollar question. There are 100 school questions and 10 million dollar questions.
 
 ## The Pricing Mini Games
@@ -40,7 +55,7 @@ Prices are game prices, close to typical United States store prices around 2026,
 
 ## Keys
 
-- Number keys 1 to 9 choose. R or F5 hears it again.
+- Number keys 1 to 9 choose. On the Shows page, 1 to 8 are the shows and 9 is the Pricing Mini Games. R or F5 hears it again.
 - F1 help. F2 voice on or off. F3 sound effects on or off. Escape goes back.
 - Control+1 to 6 open the tabs: Shows, Mini Games, My Bank, Sign In, Settings, About.
 - When a box to type in appears, it has focus. Type and press Enter.
@@ -49,7 +64,7 @@ Every control has a name for screen readers (Orca and Linda on Linux, TalkBack o
 
 ## Profiles, the Sona Bank and badges
 
-Make a profile with an optional password, or play as a guest. Your Sona Bank adds up your winnings from every show. My Bank lists your best in each show, your recent shows and 18 badges, like New Wheels for winning a car and Millionaire for the top prize. Everything stays on your own device. Nothing is sent anywhere.
+Sign in with a profile, which can have a password, or play as a guest. Your Sona Bank adds up your winnings from every show. My Bank lists your best in each show, your recent shows and 23 badges, like New Wheels for winning a car and Millionaire for the top prize. Everything stays on your own device. Nothing is sent anywhere.
 
 ## Sounds
 
@@ -64,9 +79,9 @@ Every sound is made by the app itself, with a small synthesizer, at 48,000 Hz in
 
 ## Tests
 
-- `node tests/test_shows.js`: a robot plays every show and mini game 168 times on every setting (more than 2,000 games) and checks every screen. It also checks the questions themselves. Nix runs it during the build.
-- `electron tests/web_smoke.js`: plays the web app with the keyboard on a hidden display.
-- `GAME_SHOWS_SELFTEST=1 GAME_SHOWS_SILENT=1 sona-game-shows`: the Linux app plays every show with the number keys on a hidden display.
+- `node tests/test_shows.js`: a robot plays every show and mini game 168 times on every setting, with 1 to 4 players (more than 2,000 games), and checks every screen. Partway through most games it saves, continues the saved game, and checks that it comes back exactly the same. It also checks the questions themselves. Nix runs it during the build.
+- `electron tests/web_smoke.js`: plays the web app with the keyboard on a hidden display, with 1 to 4 players, a second profile signing in with its password, and save and continue.
+- `GAME_SHOWS_SELFTEST=1 GAME_SHOWS_SILENT=1 sona-game-shows`: the Linux app plays every show with the number keys on a hidden display, with 1 to 4 players and save and continue.
 
 ## License
 

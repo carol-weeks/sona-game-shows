@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Sona Game Shows
-Comment=Five game shows and eight pricing mini games, made for blind and sighted players.
+Comment=Eight game shows and eight pricing mini games, made for blind and sighted players.
 Exec=sona-game-shows
 Icon=org.sona.GameShows
 Terminal=false
 Categories=Game;BoardGame;
-Keywords=game show;trivia;quiz;price;survey;million;accessible;blind;
+Keywords=game show;trivia;quiz;price;survey;million;spelling bee;blackjack;accessible;blind;

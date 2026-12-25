@@ -5,10 +5,10 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const www = path.join(__dirname, "..", "www");
-const ctxv = { console, Math, Date, JSON, String, Number, Array, Object, parseInt, parseFloat, isNaN, Error };
+const ctxv = { console, Math, Date, JSON, String, Number, Array, Object, RegExp, parseInt, parseFloat, isNaN, Error };
 vm.createContext(ctxv);
-for (const f of ["board.js", "surveys.js", "climb.js", "school.js", "prices.js", "shows.js"]) vm.runInContext(fs.readFileSync(path.join(www, f), "utf8"), ctxv, { filename: f });
-const G = vm.runInContext("({ SHOWS, MINIS, BADGES, BOARD, FINALS, SURVEYS, CLIMB, SCHOOL, MILLION, SMALL, PRIZES, CARS, TRIPS, startShow, newRecord, fixRecord, makeRng, matches, normal, HELP_TEXT, LADDER })", ctxv);
+for (const f of ["board.js", "surveys.js", "climb.js", "school.js", "prices.js", "spelling.js", "highland.js", "shows.js"]) vm.runInContext(fs.readFileSync(path.join(www, f), "utf8"), ctxv, { filename: f });
+const G = vm.runInContext("({ SHOWS, MINIS, BADGES, BOARD, FINALS, SURVEYS, CLIMB, SCHOOL, MILLION, SMALL, PRIZES, CARS, TRIPS, startShow, newRecord, fixRecord, makeRng, matches, normal, HELP_TEXT, LADDER, Session, newGame, savedLine, BEE, SUITCASES, HIGHLANDERS })", ctxv);
 let fails = 0, screens = 0;
 function ok(c, m) { if (!c) { fails++; if (fails < 25) console.log("FAIL:", m); } }
 
@@ -28,6 +28,12 @@ for (const b of G.CLIMB) for (const q of b) ok(q.length === 5 && new Set(q.slice
 for (const g of [1, 2, 3, 4, 5]) ok(new Set(G.SCHOOL.filter(q => q[0] === g).map(q => q[1])).size >= 5, "grade " + g + " has 5 subjects");
 for (const q of G.SCHOOL) ok(q.length === 7 && new Set(q.slice(3)).size === 4, "school choices differ: " + q[2]);
 for (const q of G.MILLION) ok(q[3].length === 3 && q[3].indexOf(q[2]) < 0, "million choices: " + q[1]);
+ok(G.BEE.length === 5 && G.BEE.every(t => t.length >= 20), "five rounds of spelling words");
+const allBee = G.BEE.flat();
+ok(new Set(allBee.map(w => w[0].toLowerCase())).size === allBee.length, "no spelling word twice");
+for (const w of allBee) ok(/^[A-Za-z]+$/.test(w[0]) && w[1].length > 8 && w[2].toLowerCase().indexOf(w[0].toLowerCase()) >= 0, "spelling word has a definition and a sentence that uses it: " + w[0]);
+for (const k of ["small", "medium", "large"]) ok(G.SUITCASES[k].length >= 15 && G.SUITCASES[k].every(c => c.length === 3 && c[1] >= -3 && c[1] <= 2), k + " suitcases");
+ok(G.HIGHLANDERS.filter(h => h[1] === "man").length >= 3 && G.HIGHLANDERS.filter(h => h[1] === "woman").length >= 3, "enough people to meet");
 ok(G.matches("what is mars", ["Mars"]) && G.matches("Jupitor", ["Jupiter"]) && !G.matches("venus", ["Mars"]) && G.matches("the Wright brothers", ["the Wright brothers", "wright"]), "typed answers");
 ok(!G.matches("13", ["12"]) && G.matches("twelve", ["12", "twelve"]), "numbers are exact");
 
@@ -52,6 +58,9 @@ function act(s, rng, smart, style) {
   ok(!/undefined|NaN|\[object|null,/.test(s.text + s.title + s.choices.map(c => c.label).join("|")), "no broken words: " + s.text.slice(0, 160) + " | " + s.choices.map(c => c.label).join("|"));
   ok(s.done || s.choices.length || s.input, "something to do: " + s.text.slice(0, 120));
   ok(s.choices.every(c => c.label && typeof c.go === "function"), "choices work");
+  if (s.say) ok(!/undefined|NaN|\[object/.test(s.say), "no broken words in what is said: " + s.say.slice(0, 120));
+  const beeWord = s.say && (s.say.match(/The word is: ([A-Za-z]+)\./) || [])[1];
+  if (beeWord) ok(s.text.toLowerCase().indexOf(beeWord.toLowerCase()) < 0, "the spelling word is not shown: " + beeWord + " in " + s.text.slice(0, 160));
   const real = s.choices.filter(c => !/^Hear |^Walk away|^Help:|^Pass|^No, let me/.test(c.label));
   if (s.input) {
     const L = s.input.label, right = rightFor(s.text);
@@ -60,27 +69,41 @@ function act(s, rng, smart, style) {
     else if (/dollars and cents/.test(L)) { const m = Object.keys(allPrices).find(n => s.text.indexOf(n + ". What") >= 0); t = smart && m ? String(allPrices[m]) : (rng() * 10).toFixed(2); }
     else if (/showcase bid/.test(L)) t = String(Math.floor(5000 + rng() * 20000));
     else if (/bid/.test(L)) { const m = Object.keys(allPrices).find(n => s.text.indexOf(n + "!") >= 0); t = String(smart && m ? Math.max(1, Math.round(allPrices[m] * 0.97)) : Math.floor(rng() * 1500) + 1); }
+    else if (/spelling/.test(L)) t = beeWord && (smart || rng() < 0.6) ? (rng() < 0.2 ? beeWord.toUpperCase().split("").join("-") : beeWord) : "wrongly";
     else t = smart && right ? right : ["mars", "dog", "pizza", "george washington", "red", "xyz"][Math.floor(rng() * 6)];
     if (rng() < 0.03) t = "";
-    return s.input.go(t);
+    return { t: t };
   }
   let pickc = null;
   if (smart) { const r = rightFor(s.text); if (r) pickc = s.choices.find(c => c.label === r || c.label === r.charAt(0).toUpperCase() + r.slice(1)); }
   if (!pickc && smart && s.choices.some(c => c.label === "Yes, lock it in")) pickc = s.choices.find(c => c.label === "Yes, lock it in");
   if (!pickc) { const pool = rng() < 0.08 ? s.choices : (real.length ? real : s.choices); pickc = pool[Math.floor(rng() * pool.length)]; }
   if (smart && style === "climb" && pickc.label.startsWith("Walk away")) pickc = real[0] || pickc;
-  return pickc.go();
+  return { c: s.choices.indexOf(pickc) };
 }
-function playOnce(id, opts, seed, smart) {
-  const rec = G.newRecord(), rng = G.makeRng(seed);
-  const ctx = { rng: G.makeRng(seed * 7 + 1), level: opts.level, length: opts.length, answers: opts.answers, rec, save() {} };
-  let s = G.startShow(id, ctx), n = 0;
-  while (!s.done && n++ < 800) s = act(s, rng, smart, id);
-  ok(s.done, id + " finished in time (seed " + seed + ")");
-  act(s, rng, smart, id); // the end screen
-  ok(rec.history.length === 1 && rec.plays[id] === 1 && rec.bank >= 0, id + " saved its result");
-  ok(/Sona Bank now has/.test(s.text), "end tells the bank");
-  return rec;
+const NAMES = ["Carol", "Josh", "Ann", "Grace"];
+// Plays one game through a Session, the way the apps do. Halfway, the game is saved
+// and continued from the saved moves, to check that it comes back exactly the same.
+function playOnce(id, opts, seed, smart, count) {
+  const n = count || 1, players = NAMES.slice(0, n).map(name => ({ name, rec: G.newRecord() })), rng = G.makeRng(seed);
+  const game = G.newGame(id, opts, players.map(p => ({ name: p.name })), seed * 7 + 1);
+  let sess = new G.Session(game, players, () => {}), steps = 0, stopAt = Math.floor(rng() * 30);
+  while (!sess.screen.done && steps++ < 1500) {
+    const s = sess.screen;
+    const move = act(s, rng, smart, id);
+    const next = move.t !== undefined ? sess.type(move.t) : sess.choose(move.c);
+    if (steps === stopAt && !next.done) {
+      const saved = JSON.parse(JSON.stringify(game)), text = next.text;
+      const again = new G.Session(saved, players, () => {});
+      ok(again.screen.text === text, id + " continues exactly from a saved game (" + n + " players, move " + steps + ")");
+    }
+  }
+  const s = sess.screen;
+  ok(s.done, id + " finished in time (seed " + seed + ", " + n + " players)");
+  for (const p of players) ok(p.rec.history.length === 1 && p.rec.plays[id] === 1 && p.rec.bank >= 0, id + " saved " + p.name + "'s result");
+  ok(/Sona Bank/.test(s.text), "end tells the bank");
+  if (n > 1) ok(/Final standings: 1, /.test(s.text) && players.every(p => s.text.indexOf(p.name) >= 0), id + " reads standings with every name");
+  return players[0].rec;
 }
 const ids = G.SHOWS.map(s => s.id).concat(G.MINIS.map(m => m.id));
 const tally = {};
@@ -88,7 +111,7 @@ let seed = 1;
 for (const id of ids) {
   tally[id] = { games: 0, won: 0, money: 0, top: 0 };
   for (const level of ["Easy", "Medium", "Hard"]) for (const length of ["Quick", "Standard"]) for (const answers of ["choose", "type"]) for (let k = 0; k < 14; k++) {
-    const smart = k % 2 === 0, r = playOnce(id, { level, length, answers }, seed++, smart);
+    const smart = k % 2 === 0, r = playOnce(id, { level, length, answers }, seed++, smart, 1 + (k % 4));
     const h = r.history[0]; tally[id].games++; if (h.won) tally[id].won++; tally[id].money += h.amount; tally[id].top = Math.max(tally[id].top, h.amount);
   }
 }

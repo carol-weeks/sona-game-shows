@@ -35,7 +35,11 @@ app.whenReady().then(async () => {
         for (const id of ids) {
           go("Shows");
           if (SHOWS.some(s => s.id === id)) key(String(SHOWS.findIndex(s => s.id === id) + 1));
-          else { key("6"); key(String(MINIS.findIndex(m => m.id === id) + 1)); }
+          else { key(String(SHOWS.length + 1)); key(String(MINIS.findIndex(m => m.id === id) + 1)); }
+          ok(document.title.indexOf("Sona Game Shows") > 0 && btns().some(b => b.textContent.startsWith("4 players")), "players page");
+          const count = style === "choose" ? 1 : 1 + (ids.indexOf(id) % 4);
+          key(String(count));
+          for (let k = 2; k <= count; k++) { ok(document.title.indexOf("player " + k) >= 0, "choose player " + k + ": " + document.title); go("Play as a guest"); }
           let guard = 0;
           while (!shown.done && guard++ < 600) {
             screens++;
@@ -43,7 +47,7 @@ app.whenReady().then(async () => {
             const inp = document.getElementById("answer");
             if (shown.input) {
               ok(document.activeElement === inp, "the answer box has focus on " + document.title);
-              inp.value = /bet|bid/i.test(shown.input.label) ? "100" : /cents/.test(shown.input.label) ? "2.99" : "pizza";
+              inp.value = /bet|bid/i.test(shown.input.label) ? String(20 + Math.floor(Math.random() * 900)) : /cents/.test(shown.input.label) ? "2.99" : "pizza";
               inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
             } else {
               const real = shown.choices.map((c, i) => i).filter(i => i < 9 && !/^Hear |^Walk away|^Help:/.test(shown.choices[i].label));
@@ -58,10 +62,26 @@ app.whenReady().then(async () => {
       }
       const r = saved().users.Sam.record;
       ok(r.history.length === ids.length * 2, "every show saved: " + r.history.length);
+      // A second profile joins a game with its password, and its winnings are saved too.
+      go("Sign In"); go("Make a new profile"); { const i2 = document.querySelectorAll("#main input"); i2[0].value = "Lee"; i2[1].value = i2[2].value = "pw2"; go("Make my profile"); await tick(300); }
+      go("Sign In"); go("Switch profile"); go("Sam"); document.querySelector("#main input").value = "pw1"; go("Sign in"); await tick(300);
+      key("1"); key("2"); go("Lee"); document.querySelector("#main input").value = "pw2"; go("Sign in"); await tick(300);
+      ok(document.title.startsWith("Sona Brain Board"), "two player Brain Board started: " + document.title);
+      // Save and leave partway, then continue.
+      for (let i = 0; i < 4; i++) { if (shown.input) { const a = document.getElementById("answer"); a.value = String(20 + Math.floor(Math.random() * 900)); a.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); } else key("1"); }
+      const textBefore = shown.text;
+      go("Save and leave");
+      ok(saved().users.Sam.saved.board && saved().users.Sam.saved.board.actions.length === 4, "game saved with its moves");
+      go("Continue Sona Brain Board"); ok(shown.text === textBefore, "continued exactly where it was left");
+      let g2 = 0;
+      while (!shown.done && g2++ < 600) { if (shown.input) { const a = document.getElementById("answer"); a.value = String(20 + Math.floor(Math.random() * 900)); a.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); } else { const real = shown.choices.map((c, i) => i).filter(i => i < 9 && !/^Hear |^Help:/.test(shown.choices[i].label)); key(String((real[g2 % real.length] || 0) + 1)); } }
+      ok(shown.done && /Final standings/.test(shown.text), "two player game finished with standings");
+      ok(!saved().users.Sam.saved.board, "a finished game is no longer saved");
+      ok(saved().users.Lee.record.history.length === 1, "the second player's winnings were saved");
       go("My Bank"); ok(/Sona Bank has \\$/.test(document.querySelector(".reading").textContent), "bank page");
       go("About"); ok(document.querySelector(".reading").textContent.indexOf("Crowd Favorites") > 0, "help page");
       key("Escape"); ok(document.title.startsWith("Shows"), "Escape goes back");
-      return "OK: profile, password, " + ids.length + " shows and mini games twice (" + screens + " screens), bank " + dollars(r.bank) + ", " + r.badges.length + " badges, help; " + said.length + " messages spoken";
+      return "OK: profile, password, players 1 to 4, save and continue, " + ids.length + " shows and mini games twice (" + screens + " screens), bank " + dollars(r.bank) + ", " + r.badges.length + " badges, help; " + said.length + " messages spoken";
     })()`);
   } catch (e) { out = "FAILED: " + e.message; }
   console.log(out);

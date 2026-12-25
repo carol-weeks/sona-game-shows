@@ -72,6 +72,9 @@ var SHOWS = [
   { id: "crowd", title: "Sona Crowd Favorites", about: "Guess the most popular answers from the Sona crowd. Three strikes and the other team can steal. Win the game to play the Lightning Round for $20,000." },
   { id: "climb", title: "Sona Million Climb", about: "Climb 15 questions up the money ladder to one million dollars. Use your three helps: Remove Two, Ask the Crowd and Call a Friend. Walk away any time." },
   { id: "price", title: "Sona Price Party", about: "Bid on prizes, play a pricing mini game, spin the Big Wheel, then bid on a showcase. Get closest to the real price without going over." },
+  { id: "bee", title: "Sona Irish Spelling Bee", about: "Spell your way across Ireland, from a village hall in Dingle to the grand final in Dublin. You hear each word but never see it. Ask for the definition or a sentence. The last speller standing wins." },
+  { id: "highland", title: "Sona Highland Suitcases", about: "In the Scottish Highlands, three people hope to win a date with you. Each opens a small, a medium and a large suitcase full of secrets. Send people home, open your own suitcase, and see if it's a date." },
+  { id: "twentyone", title: "Sona Twenty-One Trivia", about: "Answer questions to win cards. Keep a card or give it to another player. Get 21, or the closest without going over, then build three hands of 21 in the bonus round." },
   { id: "school", title: "Sona Back to School", about: "Answer ten questions from first grade to fifth grade with a classmate by your side. Peek, copy or be saved, then try the million dollar question." }
 ];
 var MINIS = [
@@ -101,7 +104,12 @@ var BADGES = [
   ["minis", "Mini Game Master", "Win all eight pricing mini games."],
   ["schoolwin", "Honor Roll", "Answer all ten questions in Sona Back to School."],
   ["schoolmil", "Top of the Class", "Win $1,000,000 in Sona Back to School."],
-  ["surfer", "Channel Surfer", "Play all five shows."],
+  ["bee", "Spelling Champion", "Win the Sona Irish Spelling Bee."],
+  ["date", "It's a Date", "Hear a yes in Sona Highland Suitcases."],
+  ["match", "Perfect Match", "Pick your best match of the three in Sona Highland Suitcases."],
+  ["twentyone", "Blackjack Brain", "Win Sona Twenty-One Trivia."],
+  ["five21", "Five Twenty-Ones", "Make five hands of 21 in the Twenty-One bonus round."],
+  ["surfer", "Channel Surfer", "Play every show."],
   ["bank", "Big Bank", "Have $1,000,000 in your Sona Bank."]
 ];
 function newRecord() { return { bank: 0, plays: {}, best: {}, wins: {}, badges: [], history: [], minisWon: [] }; }
@@ -114,15 +122,19 @@ function fixRecord(r) {
 function badgeName(id) { for (var i = 0; i < BADGES.length; i++) if (BADGES[i][0] === id) return BADGES[i][1]; return id; }
 function giveBadge(rec, id, got) { if (rec.badges.indexOf(id) < 0) { rec.badges.push(id); got.push(id); } }
 function today() { var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); }
-// Saves the end of a show and says what it means: the bank, a best score, new badges.
-function finishShow(ctx, id, title, amount, won, earned) {
-  var r = ctx.rec, got = [];
+// ---- players ---------------------------------------------------------------------------------------
+// ctx.players holds 1 to 4 people: { name, rec }. With one player, the host says "you".
+function solo(ctx) { return !ctx.players || ctx.players.length < 2; }
+// Saves the end of a show for one player and says what it means: the bank, a best score, new badges.
+function finishShow(ctx, id, title, amount, won, earned, player) {
+  var me = player || ctx.players[0], r = me.rec, got = [], one = !player;
+  var amt = Math.max(0, amount);
   r.plays[id] = (r.plays[id] || 0) + 1;
   if (won) r.wins[id] = (r.wins[id] || 0) + 1;
-  var best = amount > (r.best[id] || 0);
-  if (best) r.best[id] = amount;
-  r.bank += Math.max(0, amount);
-  r.history.unshift({ date: today(), show: title, amount: Math.max(0, amount), won: !!won });
+  var best = amt > (r.best[id] || 0);
+  if (best) r.best[id] = amt;
+  r.bank += amt;
+  r.history.unshift({ date: today(), show: title, amount: amt, won: !!won, players: ctx.players.length });
   if (r.history.length > 100) r.history.length = 100;
   giveBadge(r, "first", got);
   (earned || []).forEach(function (b) { giveBadge(r, b, got); });
@@ -130,27 +142,80 @@ function finishShow(ctx, id, title, amount, won, earned) {
   if (MINIS.every(function (m) { return r.minisWon.indexOf(m.id) >= 0; })) giveBadge(r, "minis", got);
   if (r.bank >= 1000000) giveBadge(r, "bank", got);
   if (ctx.save) ctx.save();
-  var t = " You take home " + dollars(Math.max(0, amount)) + ". Your Sona Bank now has " + dollars(r.bank) + ".";
-  if (best && amount > 0 && r.plays[id] > 1) t += " That's your best ever in " + title + "!";
-  if (got.length) t += " New badge" + (got.length > 1 ? "s" : "") + ": " + listAnd(got.map(badgeName)) + "!";
+  var t;
+  if (one) {
+    t = " You take home " + dollars(amt) + ". Your Sona Bank now has " + dollars(r.bank) + ".";
+    if (best && amt > 0 && r.plays[id] > 1) t += " That's your best ever in " + title + "!";
+    if (got.length) t += " New badge" + (got.length > 1 ? "s" : "") + ": " + listAnd(got.map(badgeName)) + "!";
+  } else {
+    t = " " + me.name + " takes home " + dollars(amt) + ", and has " + dollars(r.bank) + " in the Sona Bank.";
+    if (best && amt > 0 && r.plays[id] > 1) t += " That's " + me.name + "'s best ever!";
+    if (got.length) t += " " + me.name + " earns " + (got.length > 1 ? "the badges " : "the badge ") + listAnd(got.map(badgeName)) + "!";
+  }
   return { text: t, badges: got };
 }
+// The end of a show with one player. (Inside a game of turns, it goes to the next player.)
 function endScreen(ctx, id, title, amount, won, text, earned, sound) {
+  if (ctx.finish) return ctx.finish(amount, won, text, earned, sound);
   var f = finishShow(ctx, id, title, amount, won, earned);
   var sounds = [[0, sound || (won ? "fanfare" : amount > 0 ? "applause" : "lose")]];
   if (f.badges.length) sounds.push([2400, "badge"]);
-  return screen(title + ": the end", text + f.text, [choice("Play " + title + " again", function () { return startShow(id, ctx); })], { done: true, sounds: sounds });
+  return screen(title + ": the end", text + f.text, [], { done: true, sounds: sounds });
+}
+// The end of a show with 2 to 4 players: results is a list of { player, amount, won, earned }.
+function endMulti(ctx, id, title, results, text, sound) {
+  var top = Math.max.apply(null, results.map(function (r) { return r.amount; }));
+  var champs = results.filter(function (r) { return r.amount === top && top > 0; }).map(function (r) { return r.player.name; });
+  var sorted = results.slice().sort(function (a, b) { return b.amount - a.amount; }), lines = [], badge = false;
+  results.forEach(function (r) {
+    var f = finishShow(ctx, id, title, r.amount, r.won || champs.indexOf(r.player.name) >= 0, r.earned, r.player);
+    lines.push(f.text.trim()); if (f.badges.length) badge = true;
+  });
+  var t = text + " Final standings: " + sorted.map(function (r, i) { return (i + 1) + ", " + r.player.name + ", " + dollars(r.amount); }).join("; ") + ". " +
+    (champs.length ? listAnd(champs) + (champs.length > 1 ? " tie for first place!" : " takes first place!") : "Nobody won money this time.") + " " + lines.join(" ");
+  var sounds = [[0, sound || (champs.length ? "fanfare" : "aww")]];
+  if (badge) sounds.push([2400, "badge"]);
+  return screen(title + ": the end", t, [], { done: true, sounds: sounds });
+}
+// Shows for one person at a time (Million Climb, Back to School, the mini games):
+// with more players, each plays a whole game in turn, then the standings are read.
+function inTurns(id, title, ctx, play) {
+  if (solo(ctx)) return play(ctx);
+  var ps = ctx.players, results = [], i = 0;
+  function begin() {
+    var p = ps[i], sub = {};
+    for (var k in ctx) sub[k] = ctx[k];
+    sub.players = [p]; sub.rec = p.rec;
+    sub.finish = function (amount, won, text, earned, sound) {
+      var amt = Math.max(0, amount);
+      results.push({ player: p, amount: amt, won: won, earned: earned || [] });
+      i++;
+      var line = text + " " + p.name + " ends with " + dollars(amt) + ".";
+      if (i < ps.length) return screen(title, line + " Now pass the device to " + ps[i].name + ".", [choice(ps[i].name + " is ready", begin)], { sound: sound || (amt ? "applause" : "aww") });
+      return endMulti(ctx, id, title, results, line, sound);
+    };
+    var s = play(sub);
+    s.text = p.name + ", it's your turn. " + s.text;
+    return s;
+  }
+  return begin();
 }
 function startShow(id, ctx) {
+  if (!ctx.players || !ctx.players.length) ctx.players = [{ name: "You", rec: ctx.rec || newRecord() }];
+  ctx.rec = ctx.players[0].rec;
   if (id === "board") return brainBoard(ctx);
   if (id === "crowd") return crowdFavorites(ctx);
-  if (id === "climb") return millionClimb(ctx);
   if (id === "price") return priceParty(ctx);
-  if (id === "school") return backToSchool(ctx);
-  for (var i = 0; i < MINIS.length; i++) if (MINIS[i].id === id) return miniAlone(id, ctx);
+  if (id === "climb") return inTurns(id, "Sona Million Climb", ctx, millionClimb);
+  if (id === "school") return inTurns(id, "Sona Back to School", ctx, backToSchool);
+  if (id === "bee") return spellingBee(ctx);
+  if (id === "highland") return inTurns(id, "Sona Highland Suitcases", ctx, highlandSuitcases);
+  if (id === "twentyone") return twentyOne(ctx);
+  for (var i = 0; i < MINIS.length; i++) if (MINIS[i].id === id) return inTurns(id, MINIS[i].title, ctx, function (c) { return miniAlone(id, c); });
   throw new Error("No show called " + id);
 }
-function rivalNames(ctx, n) { return pickN(ctx.rng, RIVALS, n); }
+function showTitle(id) { var all = SHOWS.concat(MINIS); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i].title; return id; }
+function rivalNames(ctx, n) { return pickN(ctx.rng, RIVALS.filter(function (r) { return !ctx.players.some(function (p) { return p.name.toLowerCase() === r.toLowerCase(); }); }), n); }
 // The answer part of a screen: four choices, or a box to type in, depending on the setting.
 function answerParts(ctx, choices, correct, accepted, onAnswer, extraChoices) {
   var parts = { choices: [], input: null };
@@ -164,35 +229,46 @@ function answerParts(ctx, choices, correct, accepted, onAnswer, extraChoices) {
 }
 
 // =================================================================================================
-// Sona Brain Board
+// Sona Brain Board (1 to 4 players; computer players fill in up to three)
 // =================================================================================================
 function brainBoard(ctx) {
-  var rng = ctx.rng, skill = SKILL[ctx.level], title = "Sona Brain Board";
+  var rng = ctx.rng, skill = SKILL[ctx.level], title = "Sona Brain Board", one = solo(ctx);
   var ncat = ctx.length === "Quick" ? 3 : 5;
   var cats = pickN(rng, BOARD, ncat * 2), finalClue = pick(rng, FINALS);
-  var you = { name: "You", score: 0, you: true };
-  var names = rivalNames(ctx, 2), players = [you, { name: names[0], score: 0 }, { name: names[1], score: 0 }];
-  var round = 1, cells = [], control = 0, earned = [];
+  var players = ctx.players.map(function (p) { return { name: p.name, score: 0, human: true, ref: p }; });
+  var spare = rivalNames(ctx, 3);
+  while (players.length < 3) players.push({ name: spare.shift(), score: 0, human: false });
+  var humans = players.filter(function (p) { return p.human; }), comps = players.filter(function (p) { return !p.human; });
+  var round = 1, cells = [], control = 0, earned = {};
+  humans.forEach(function (h) { earned[h.name] = []; });
+  function nm(p) { return one && p.human ? "you" : p.name; }
+  function Nm(p) { return cap(nm(p)); }
+  function verb(p, v) { return one && p.human ? v : v + "s"; }
   function setRound(r) {
     round = r; cells = [];
     cats.slice((r - 1) * ncat, r * ncat).forEach(function (c) {
       c[1].forEach(function (cl, i) { cells.push({ cat: c[0], clues: c[1], i: i, clue: cl, value: (i + 1) * 200 * r, used: false, lucky: false }); });
     });
-    var spots = shuffle(rng, cells.filter(function (c) { return c.i >= 1; })).slice(0, r);
-    spots.forEach(function (c) { c.lucky = true; });
+    shuffle(rng, cells.filter(function (c) { return c.i >= 1; })).slice(0, r).forEach(function (c) { c.lucky = true; });
   }
-  function scores() { return players.map(function (p) { return (p.you ? "You have " : p.name + " has ") + dollars(p.score); }).join(", ") + "."; }
+  function scores() { return players.map(function (p) { return (one && p.human ? "You have " : p.name + " has ") + dollars(p.score); }).join(", ") + "."; }
   function left() { return cells.filter(function (c) { return !c.used; }); }
   function chance(c) { return Math.max(0.15, skill - c.i * 0.07); }
   function choicesFor(c) { var others = c.clues.filter(function (x) { return x !== c.clue; }).map(function (x) { return x[1]; }); return shuffle(rng, [c.clue[1]].concat(pickN(rng, others, 3))); }
+  function wrongFor(c) { return pick(rng, choicesFor(c).filter(function (x) { return x !== c.clue[1]; })); }
   function accepted(c) { return c.clue.slice(1); }
+  // The first player who has not tried yet, starting with the player in control.
+  function firstHuman(tried) {
+    for (var k = 0; k < players.length; k++) { var q = players[(control + k) % players.length]; if (q.human && tried.indexOf(q) < 0) return q; }
+    return null;
+  }
   function next(prefix) {
     if (!left().length) {
       if (round === 1) {
         setRound(2);
         var low = players.slice().sort(function (a, b) { return a.score - b.score; })[0];
         control = players.indexOf(low);
-        return screen(title, prefix + " That's the end of the first round. " + scores() + " Now the Double Round, where every clue is worth twice as much, and there are two Lucky Clues. The categories are: " + listAnd(cats.slice(ncat).map(function (x) { return x[0]; })) + ". " + (low.you ? "You have the lowest score, so you pick first." : low.name + " has the lowest score, so " + low.name + " picks first."),
+        return screen(title, prefix + " That's the end of the first round. " + scores() + " Now the Double Round, where every clue is worth twice as much, and there are two Lucky Clues. The categories are: " + listAnd(cats.slice(ncat).map(function (x) { return x[0]; })) + ". " + (one && low.human ? "You have the lowest score, so you pick first." : low.name + " has the lowest score, so " + low.name + " picks first."),
           [choice("Start the Double Round", function () { return boardScreen(""); })], { sound: "levelup" });
       }
       return finalIntro(prefix);
@@ -200,58 +276,67 @@ function brainBoard(ctx) {
     return boardScreen(prefix);
   }
   function boardScreen(prefix) {
-    if (control !== 0) {
-      var p = players[control], open = left();
-      var c = open.slice().sort(function (a, b) { return a.value - b.value; })[rng() < 0.6 ? 0 : Math.floor(rng() * open.length)];
+    var p = players[control];
+    if (!p.human) {
+      var open = left(), c = open.slice().sort(function (a, b) { return a.value - b.value; })[rng() < 0.6 ? 0 : Math.floor(rng() * open.length)];
       return play(c, p.name + " picks " + c.cat + " for " + dollars(c.value) + ". ", prefix);
     }
-    var opts = left().map(function (c) { return choice(c.cat + ", " + dollars(c.value), function () { return play(c, "You pick " + c.cat + " for " + dollars(c.value) + ". ", ""); }); });
+    var opts = left().map(function (c) { return choice(c.cat + ", " + dollars(c.value), function () { return play(c, (one ? "You pick " : p.name + " picks ") + c.cat + " for " + dollars(c.value) + ". ", ""); }); });
     opts.push(choice("Hear the scores", function () { return boardScreen(scores()); }));
-    return screen(title + ", " + (round === 1 ? "first round" : "Double Round"), (prefix ? prefix + " " : "") + "Your pick. " + left().length + " clues left. Choose a category and an amount.", opts);
+    return screen(title + ", " + (round === 1 ? "first round" : "Double Round"), (prefix ? prefix + " " : "") + (one ? "Your pick. " : p.name + ", your pick. ") + left().length + " clues left. Choose a category and an amount.", opts);
   }
   function play(c, intro, prefix) {
     c.used = true;
     var p = players[control], lead = (prefix ? prefix + " " : "") + intro;
     if (c.lucky) {
       var most = Math.max(p.score, round * 1000);
-      if (p.you) {
-        return screen(title + ", Lucky Clue", lead + "It's a Lucky Clue! Only you can answer it, and you choose how much to bet. You have " + dollars(p.score) + ". You can bet from $5 to " + dollars(most) + ". The category is " + c.cat + ".", [], { sound: "lucky",
-          input: { label: "Type your bet, from 5 to " + most + ", then press Enter", number: true, go: function (t) {
-            var bet = parseInt(String(t).replace(/[^0-9]/g, ""), 10);
-            if (!(bet >= 5 && bet <= most)) return screen(title + ", Lucky Clue", "Please bet a number from 5 to " + commas(most) + ".", [], { sound: "wrong", input: this });
-            return luckyClue(c, bet);
-          } } });
+      if (p.human) {
+        var inp = { label: "Type the bet, from 5 to " + most + ", then press Enter", number: true, go: function (t) {
+          var bet = parseInt(String(t).replace(/[^0-9]/g, ""), 10);
+          if (!(bet >= 5 && bet <= most)) return screen(title + ", Lucky Clue", "Please bet a number from 5 to " + commas(most) + ".", [], { sound: "wrong", input: inp });
+          return luckyClue(c, bet, p);
+        } };
+        return screen(title + ", Lucky Clue", lead + "It's a Lucky Clue! " + (one ? "Only you can answer it, and you choose how much to bet. You have " : "Only " + p.name + " can answer it, and " + p.name + " chooses how much to bet. " + p.name + " has ") + dollars(p.score) + ". The bet can be from $5 to " + dollars(most) + ". The category is " + c.cat + ".", [], { sound: "lucky", input: inp });
       }
       var bet = Math.max(5, Math.min(most, Math.round((p.score > 0 ? p.score * (0.3 + rng() * 0.5) : 500 + rng() * 500) / 100) * 100));
       var ok = rng() < chance(c);
       p.score += ok ? bet : -bet;
-      return next(lead + "It's a Lucky Clue! " + p.name + " bets " + dollars(bet) + ". The clue: " + c.clue[0] + " " + p.name + " says " + (ok ? c.clue[1] : pick(rng, choicesFor(c).filter(function (x) { return x !== c.clue[1]; }))) + ". " + (ok ? "Correct." : "Wrong. The answer was " + c.clue[1] + ".") + " " + scores());
+      return next(lead + "It's a Lucky Clue! " + p.name + " bets " + dollars(bet) + ". The clue: " + c.clue[0] + " " + p.name + " says " + (ok ? c.clue[1] : wrongFor(c)) + ". " + (ok ? "Correct." : "Wrong. The answer was " + c.clue[1] + ".") + " " + scores());
     }
-    // Sometimes another player rings in first.
+    // Sometimes a computer player rings in first.
     var first = { Easy: 0, Medium: 0.18, Hard: 0.33 }[ctx.level];
-    if (rng() < first) {
-      var r = players[1 + Math.floor(rng() * 2)];
+    if (comps.length && rng() < first) {
+      var r = pick(rng, comps);
       if (rng() < chance(c)) {
         r.score += c.value; control = players.indexOf(r);
         return next(lead + "The clue: " + c.clue[0] + " " + r.name + " rings in first: " + c.clue[1] + ". Correct! " + r.name + " earns " + dollars(c.value) + ".");
       }
       r.score -= c.value;
-      return ask(c, lead + "The clue: " + c.clue[0] + " " + r.name + " rings in first and says " + pick(rng, choicesFor(c).filter(function (x) { return x !== c.clue[1]; })) + ". Wrong! Now it's your chance.", [r]);
+      var h0 = firstHuman([r]);
+      return ask(c, lead + "The clue: " + c.clue[0] + " " + r.name + " rings in first and says " + wrongFor(c) + ". Wrong! " + (one ? "Now it's your chance." : "Now it's " + h0.name + "'s chance."), [r], h0);
     }
-    return ask(c, lead + "For " + dollars(c.value) + ": " + c.clue[0], []);
+    return ask(c, lead + "For " + dollars(c.value) + ": " + c.clue[0], [], firstHuman([]));
   }
-  function ask(c, text, tried) {
-    function answered(ok) {
-      if (ok) { you.score += c.value; control = 0; return next(pick(rng, CHEERS) + " " + c.clue[1] + " is right. You earn " + dollars(c.value) + ". " + scores()); }
-      you.score -= c.value;
-      return others(c, pick(rng, OOPS) + " That costs you " + dollars(c.value) + ".", tried.concat([you]));
+  function ask(c, text, tried, h) {
+    if (!h) return others(c, text, tried);
+    function passOn(t, tr) {
+      var nh = firstHuman(tr);
+      if (nh) return ask(c, t + " Now it's " + nh.name + "'s chance. The clue: " + c.clue[0], tr, nh);
+      return others(c, t, tr);
     }
-    var parts = answerParts(ctx, choicesFor(c), c.clue[1], accepted(c), function (ok) { return answered(ok); },
-      [choice("Pass and let the others try", function () { return others(c, "You pass.", tried.concat([you])); }), choice("Hear the clue again", function () { return ask(c, c.clue[0], tried); })]);
-    return screen(title + ": " + c.cat + " for " + dollars(c.value), text + (ctx.answers === "type" ? " Type your answer." : " Choose your answer."), parts.choices, { input: parts.input, sound: "reveal" });
+    function answered(ok) {
+      if (ok) { h.score += c.value; control = players.indexOf(h); return next(pick(rng, CHEERS) + " " + c.clue[1] + " is right. " + Nm(h) + " " + verb(h, "earn") + " " + dollars(c.value) + ". " + scores()); }
+      h.score -= c.value;
+      return passOn(pick(rng, OOPS) + " That costs " + nm(h) + " " + dollars(c.value) + ".", tried.concat([h]));
+    }
+    var parts = answerParts(ctx, choicesFor(c), c.clue[1], accepted(c), answered, [
+      choice(one ? "Pass and let the others try" : "Pass", function () { return passOn(one ? "You pass." : h.name + " passes.", tried.concat([h])); }),
+      choice("Hear the clue again", function () { return ask(c, c.clue[0], tried, h); })]);
+    var how = ctx.answers === "type" ? "type your answer." : "choose your answer.";
+    return screen(title + ": " + c.cat + " for " + dollars(c.value), text + " " + (one ? cap(how) : h.name + ", " + how), parts.choices, { input: parts.input, sound: "reveal" });
   }
   function others(c, text, tried) {
-    var rest = shuffle(rng, players.filter(function (p) { return !p.you && tried.indexOf(p) < 0; }));
+    var rest = shuffle(rng, comps.filter(function (p) { return tried.indexOf(p) < 0; }));
     for (var i = 0; i < rest.length; i++) {
       if (rng() < chance(c) * 0.75) {
         rest[i].score += c.value; control = players.indexOf(rest[i]);
@@ -260,36 +345,43 @@ function brainBoard(ctx) {
     }
     return next(text + " Nobody else got it. The answer was " + c.clue[1] + ". " + scores());
   }
-  function luckyClue(c, bet) {
+  function luckyClue(c, bet, h) {
     function done(ok) {
-      you.score += ok ? bet : -bet; control = 0;
-      if (ok) earned.push("lucky");
-      return next((ok ? pick(rng, CHEERS) + " " + c.clue[1] + " is right! You win " + dollars(bet) + "." : pick(rng, OOPS) + " The answer was " + c.clue[1] + ". You lose " + dollars(bet) + ".") + " " + scores());
+      h.score += ok ? bet : -bet; control = players.indexOf(h);
+      if (ok) earned[h.name].push("lucky");
+      return next((ok ? pick(rng, CHEERS) + " " + c.clue[1] + " is right! " + Nm(h) + " " + verb(h, "win") + " " + dollars(bet) + "." : pick(rng, OOPS) + " The answer was " + c.clue[1] + ". " + Nm(h) + " " + (one ? "lose " : "loses ") + dollars(bet) + ".") + " " + scores());
     }
-    var parts = answerParts(ctx, choicesFor(c), c.clue[1], accepted(c), done, [choice("Hear the clue again", function () { return luckyAgain(); })]);
-    function luckyAgain() { return screen(title + ", Lucky Clue", c.clue[0], parts.choices, { input: parts.input }); }
-    return screen(title + ", Lucky Clue", "You bet " + dollars(bet) + ". The clue: " + c.clue[0], parts.choices, { input: parts.input, sound: "think" });
+    var parts = answerParts(ctx, choicesFor(c), c.clue[1], accepted(c), done, [choice("Hear the clue again", function () { return screen(title + ", Lucky Clue", c.clue[0], parts.choices, { input: parts.input }); })]);
+    return screen(title + ", Lucky Clue", (one ? "You bet " : h.name + " bets ") + dollars(bet) + ". The clue: " + c.clue[0], parts.choices, { input: parts.input, sound: "think" });
   }
-  // ---- the Last Clue
+  // ---- the Last Clue: each player with money bets and answers in turn
   function finalIntro(prefix) {
-    var cat = finalClue[0];
-    var text = prefix + " That's the end of the Double Round. " + scores() + " Now the Last Clue. The category is " + cat + ".";
-    if (you.score <= 0) return finalReveal(text + " You need more than zero dollars to play the Last Clue, so you will watch this one.", null, null);
-    return screen(title + ", Last Clue", text + " Bet any amount from zero to " + dollars(you.score) + ".", [], { sound: "think",
-      input: { label: "Type your bet, from 0 to " + you.score + ", then press Enter", number: true, go: function (t) {
+    var cat = finalClue[0], text = prefix + " That's the end of the Double Round. " + scores() + " Now the Last Clue. The category is " + cat + ".";
+    var able = humans.filter(function (h) { return h.score > 0; }), out = humans.filter(function (h) { return h.score <= 0; }), res = [];
+    if (out.length) text += " " + (one ? "You need more than zero dollars to play the Last Clue, so you will watch this one." : listAnd(out.map(function (h) { return h.name; })) + " cannot play the Last Clue with zero dollars or less.");
+    function step(k, lead) {
+      if (k >= able.length) return finalReveal(lead, res);
+      var h = able[k];
+      var inp = { label: "Type the bet, from 0 to " + h.score + ", then press Enter", number: true, go: function (t) {
         var bet = parseInt(String(t).replace(/[^0-9]/g, ""), 10);
-        if (!(bet >= 0 && bet <= you.score)) return screen(title + ", Last Clue", "Please bet a number from 0 to " + commas(you.score) + ".", [], { sound: "wrong", input: this });
+        if (!(bet >= 0 && bet <= h.score)) return screen(title + ", Last Clue", "Please bet a number from 0 to " + commas(h.score) + ".", [], { sound: "wrong", input: inp });
         var opts = shuffle(rng, [finalClue[2]].concat(finalClue[3])), acc = [finalClue[2]].concat(finalClue.slice(4));
-        var parts = answerParts(ctx, opts, finalClue[2], acc, function (ok, said) { return finalReveal("", bet, ok, said); });
-        return screen(title + ", Last Clue", "You bet " + dollars(bet) + ". The Last Clue, in " + cat + ": " + finalClue[1] + " Take your time.", parts.choices, { input: parts.input, sound: "think" });
-      } } });
+        var parts = answerParts(ctx, opts, finalClue[2], acc, function (ok) { res.push({ h: h, bet: bet, ok: ok }); return step(k + 1, ""); });
+        return screen(title + ", Last Clue", (one ? "You bet " : h.name + " bets ") + dollars(bet) + ". The Last Clue, in " + cat + ": " + finalClue[1] + " Take your time.", parts.choices, { input: parts.input, sound: "think" });
+      } };
+      return screen(title + ", Last Clue", (lead ? lead + " " : "") + (one ? "" : h.name + ", it's your turn. ") + "Bet any amount from zero to " + dollars(h.score) + ".", [], { sound: "think", input: inp });
+    }
+    return step(0, text);
   }
-  function finalReveal(text, bet, ok) {
+  function finalReveal(text, res) {
     var lines = [];
-    if (bet !== null) { you.score += ok ? bet : -bet; lines.push("You " + (ok ? "got it right, and win " : "missed it, and lose ") + dollars(bet) + "."); }
+    res.forEach(function (x) {
+      x.h.score += x.ok ? x.bet : -x.bet;
+      lines.push(one ? "You " + (x.ok ? "got it right, and win " : "missed it, and lose ") + dollars(x.bet) + "." : x.h.name + (x.ok ? " got it right, and wins " : " missed it, and loses ") + dollars(x.bet) + ".");
+    });
     var lead = Math.max.apply(null, players.map(function (p) { return p.score; }));
-    players.forEach(function (p) {
-      if (p.you || p.score <= 0) return;
+    comps.forEach(function (p) {
+      if (p.score <= 0) return;
       var second = Math.max.apply(null, players.filter(function (q) { return q !== p; }).map(function (q) { return q.score; }));
       var w = p.score === lead ? Math.min(p.score, Math.max(0, second * 2 - p.score + 100)) : Math.min(p.score, Math.round(p.score * (0.4 + rng() * 0.6)));
       var right = rng() < skill * 0.8;
@@ -297,28 +389,42 @@ function brainBoard(ctx) {
       lines.push(p.name + " bet " + dollars(w) + " and was " + (right ? "right." : "wrong."));
     });
     var top = Math.max.apply(null, players.map(function (p) { return p.score; }));
-    var won = you.score === top && you.score > 0;
-    var amount = Math.max(0, you.score);
-    if (won) earned.push("boardwin");
-    var winner = won ? "You are the Brain Board champion!" : players.filter(function (p) { return p.score === top; })[0].name + " wins the game.";
-    return endScreen(ctx, "board", title, amount, won, (text ? text + " " : "") + "The answer was " + finalClue[2] + ". " + lines.join(" ") + " Final scores: " + scores() + " " + winner, earned, won ? "fanfare" : "applause");
+    var champs = players.filter(function (p) { return p.score === top && top > 0; });
+    var winner = !champs.length ? "Nobody finished above zero." : one && champs.indexOf(humans[0]) >= 0 ? "You are the Brain Board champion!" : listAnd(champs.map(function (p) { return p.name; })) + (champs.length > 1 ? " tie for the win!" : " wins the game!");
+    var all = (text ? text + " " : "") + "The answer was " + finalClue[2] + ". " + lines.join(" ") + " Final scores: " + scores() + " " + winner;
+    if (one) {
+      var h = humans[0], won = champs.indexOf(h) >= 0;
+      if (won) earned[h.name].push("boardwin");
+      return endScreen(ctx, "board", title, Math.max(0, h.score), won, all, earned[h.name], won ? "fanfare" : "applause");
+    }
+    return endMulti(ctx, "board", title, humans.map(function (h) {
+      var w = champs.indexOf(h) >= 0; if (w) earned[h.name].push("boardwin");
+      return { player: h.ref, amount: Math.max(0, h.score), won: w, earned: earned[h.name] };
+    }), all, champs.some(function (p) { return p.human; }) ? "fanfare" : "applause");
   }
   setRound(1);
-  control = 0;
-  return screen(title, "Welcome to " + title + "! I'm your host, " + HOST + ". Today you play against " + players[1].name + " and " + players[2].name + ". Pick a category and an amount, and answer the clue. A wrong answer takes the money away, so you may pass. Two Lucky Clues are hidden on the boards. The first round categories are: " + listAnd(cats.slice(0, ncat).map(function (x) { return x[0]; })) + ". You pick first.",
+  var cast = one ? "Today you play against " + players[1].name + " and " + players[2].name + "." :
+    "Today's players are " + listAnd(players.map(function (p) { return p.name + (p.human ? "" : ", a computer player"); })) + ". The player in control picks the clue and answers first. After a miss or a pass, the next player may try.";
+  return screen(title, "Welcome to " + title + "! I'm your host, " + HOST + ". " + cast + " A wrong answer takes the money away, so you may pass. Two Lucky Clues are hidden on the boards. The first round categories are: " + listAnd(cats.slice(0, ncat).map(function (x) { return x[0]; })) + ". " + (one ? "You pick first." : players[0].name + " picks first."),
     [choice("Let's play", function () { return boardScreen(""); })], { sound: "fanfare" });
 }
 
 // =================================================================================================
-// Sona Crowd Favorites
+// Sona Crowd Favorites (1 player: you and a teammate against a computer team;
+// 2 to 4 players: two teams of people, who take turns answering)
 // =================================================================================================
 function crowdFavorites(ctx) {
-  var rng = ctx.rng, skill = SKILL[ctx.level], title = "Sona Crowd Favorites";
+  var rng = ctx.rng, skill = SKILL[ctx.level], title = "Sona Crowd Favorites", one = solo(ctx);
   var mults = ctx.length === "Quick" ? [1, 1, 2] : [1, 1, 2, 3];
-  var qs = shuffle(rng, SURVEYS), qi = 0, roundNo = 0, earned = [];
-  var mine = { name: "your team", score: 0 }, theirs = { name: pick(rng, TEAMS), score: 0 };
-  var partner = pick(rng, RIVALS);
-  function tally() { return "Your team has " + mine.score + " points. " + theirs.name + " has " + theirs.score + "."; }
+  var qs = shuffle(rng, SURVEYS), qi = 0, roundNo = 0;
+  var partner = rivalNames(ctx, 1)[0], teams;
+  if (one) teams = [{ name: "your team", Name: "Your team", humans: [ctx.players[0]], comp: false }, { name: pick(rng, TEAMS), humans: [], comp: true }];
+  else teams = [0, 1].map(function (t) { var m = ctx.players.filter(function (p, i) { return i % 2 === t; }); return { name: "Team " + m[0].name, humans: m, comp: false }; });
+  teams.forEach(function (T) { T.score = 0; T.turn = 0; T.earned = []; T.Name = T.Name || cap(T.name); });
+  function other(T) { return T === teams[0] ? teams[1] : teams[0]; }
+  function member(T) { return T.humans[T.turn % T.humans.length]; }
+  function prompt(T, what) { return one ? cap(what) : member(T).name + ", " + what; }
+  function tally() { return teams.map(function (T) { return T.Name + " has " + T.score + " points."; }).join(" "); }
   function findAnswer(q, typed) { for (var i = 0; i < q[1].length; i++) if (matches(typed, [q[1][i][0]].concat(q[1][i].slice(2)))) return i; return -1; }
   function options(q, revealed) {
     var real = q[1].map(function (a) { return a[0]; }), all = shuffle(rng, real.concat(q[2]));
@@ -327,8 +433,7 @@ function crowdFavorites(ctx) {
   function rivalGuess(q, revealed) {
     var open = []; for (var i = 0; i < q[1].length; i++) if (!revealed[i]) open.push(i);
     if (!open.length) return -1;
-    var p = skill * (0.55 + 0.45 * open.length / q[1].length);
-    if (rng() >= p) return -1;
+    if (rng() >= skill * (0.55 + 0.45 * open.length / q[1].length)) return -1;
     return rng() < 0.6 ? open[0] : pick(rng, open);
   }
   function boardText(q, revealed) {
@@ -337,57 +442,78 @@ function crowdFavorites(ctx) {
     return (shown.length ? "On the board: " + shown.join("; ") + "." : "Nothing is on the board yet.") + (hidden ? " " + hidden + " answer" + (hidden > 1 ? "s are" : " is") + " still hidden." : "");
   }
   function revealAll(q) { return "Here is the whole board: " + q[1].map(function (a, i) { return (i + 1) + ", " + a[0] + ", " + a[1]; }).join("; ") + "."; }
+  function withSound(s, snd) { if (snd) s.sound = snd; return s; }
+  // A person on team T answers; then cb(index on the board or -1, what was said, who said it).
+  function ask(T, titleS, text, q, revealed, cb) {
+    var p = member(T);
+    function said(t) { T.turn++; return cb(findAnswer(q, t), t, p); }
+    var opts = ctx.answers === "type" ? [] : options(q, revealed).map(function (o) { return choice(o, function () { return said(o); }); });
+    var inp = ctx.answers === "type" ? { label: "Type your answer, then press Enter", go: said } : null;
+    var again = choice("Hear the board and the question", function () { return ask(T, titleS, (revealed ? boardText(q, revealed) + " " : "") + "The question: " + q[0] + " " + prompt(T, "your answer?"), q, revealed, cb); });
+    return screen(titleS, text, opts.concat([again]), { input: inp });
+  }
   function startRound() {
     if (roundNo >= mults.length) return gameOver();
     var q = qs[qi++], m = mults[roundNo++], revealed = q[1].map(function () { return false; });
     var intro = "Round " + roundNo + (m > 1 ? ", where points count " + (m === 2 ? "double" : "triple") : "") + ". " + q[1].length + " answers are on the board. We asked the Sona crowd: " + q[0];
-    var rivalFirst = rng() < { Easy: 0.15, Medium: 0.35, Hard: 0.5 }[ctx.level];
-    var rg = rivalGuess(q, revealed);
-    function faceoff(myIdx, said) {
-      var text = "";
-      if (myIdx >= 0) { revealed[myIdx] = true; text = "You said " + said + ". It's on the board, number " + (myIdx + 1) + ", worth " + q[1][myIdx][1] + "."; }
-      else text = "You said " + said + ". Sorry, that's not on the board.";
-      var bank = myIdx >= 0 ? q[1][myIdx][1] : 0;
-      if (rg >= 0 && !revealed[rg]) { revealed[rg] = true; bank += q[1][rg][1]; text += " " + theirs.name + " said " + q[1][rg][0] + ", number " + (rg + 1) + "."; }
-      else if (rg >= 0) text += " " + theirs.name + " said the same answer.";
-      else text += " " + theirs.name + " said " + pick(rng, q[2]) + ", which is not on the board.";
-      var youWin = (myIdx >= 0 && (rg < 0 || myIdx <= rg)) || (myIdx < 0 && rg < 0);
-      if (youWin) return guessLoop(q, m, revealed, bank, 0, text + " Your team plays this round!");
-      return rivalPlays(q, m, revealed, bank, text + " " + theirs.name + " had the higher answer, so they play this round.");
+    var order = one ? (rng() < { Easy: 0.15, Medium: 0.35, Hard: 0.5 }[ctx.level] ? [teams[1], teams[0]] : [teams[0], teams[1]]) : (roundNo % 2 ? [teams[0], teams[1]] : [teams[1], teams[0]]);
+    var res = [];
+    function step(k, text) {
+      if (k === 2) return resolve(text);
+      var T = order[k];
+      if (T.comp) {
+        var g = rivalGuess(q, revealed);
+        res.push({ T: T, i: g, said: g >= 0 ? q[1][g][0] : pick(rng, q[2]) });
+        return step(k + 1, text + (k === 0 ? " " + T.Name + " rang in first." : ""));
+      }
+      var t = (text || "The question: " + q[0]) + " " + prompt(T, "give your best answer" + (one ? "." : " for " + T.Name + "."));
+      return ask(T, title + ", round " + roundNo + ", face-off", t, q, null, function (i, said, p) { res.push({ T: T, i: i, said: said, p: p }); return step(k + 1, ""); });
     }
-    var lead = intro + (rivalFirst && rg >= 0 ? " " + theirs.name + " rang in first." : "") + " Give your best answer.";
-    var opts = ctx.answers === "type" ? [] : options(q, null).map(function (o) { return choice(o, function () { return faceoff(findAnswer(q, o), o); }); });
-    var inp = ctx.answers === "type" ? { label: "Type your answer, then press Enter", go: function (t) { return faceoff(findAnswer(q, t), t); } } : null;
-    var again = choice("Hear the question again", function () { return screen(title + ", round " + roundNo, q[0], opts.concat([again]), { input: inp }); });
-    return screen(title + ", round " + roundNo, lead, opts.concat([again]), { sound: "reveal", input: inp });
+    function resolve(text) {
+      var t = text ? text + " " : "", bank = 0;
+      res.forEach(function (r) {
+        var who = r.T.comp ? r.T.Name : one ? "You" : r.p.name;
+        if (r.i >= 0 && !revealed[r.i]) { revealed[r.i] = true; bank += q[1][r.i][1]; t += who + " said " + r.said + ". It's on the board, number " + (r.i + 1) + ", worth " + q[1][r.i][1] + ". "; }
+        else if (r.i >= 0) t += who + " said the same answer. ";
+        else t += who + " said " + r.said + ". That's not on the board. ";
+      });
+      var a = res[0], b = res[1], win;
+      if (a.i >= 0 && (b.i < 0 || a.i <= b.i)) win = a.T; else if (b.i >= 0) win = b.T; else win = one ? teams[0] : a.T;
+      if (win.comp) return rivalPlays(win, q, m, revealed, bank, t + win.Name + " had the higher answer, so they play this round.");
+      return guessLoop(win, q, m, revealed, bank, 0, t + win.Name + " plays this round!");
+    }
+    return withSound(step(0, intro), "reveal");
   }
-  function guessLoop(q, m, revealed, bank, strikes, text) {
-    if (revealed.every(Boolean)) return roundWin(mine, q, m, bank, text + " You found every answer!", true);
-    function guess(typed) {
-      var i = findAnswer(q, typed);
+  function guessLoop(T, q, m, revealed, bank, strikes, text) {
+    if (revealed.every(Boolean)) return roundWin(T, q, m, bank, text + " " + T.Name + " found every answer!", true);
+    function guess(i, typed) {
       if (i >= 0 && !revealed[i]) {
         revealed[i] = true; bank += q[1][i][1];
-        return guessLoopS(q, m, revealed, bank, strikes, "Yes! " + cap(q[1][i][0]) + " is number " + (i + 1) + ", worth " + q[1][i][1] + ".", "right");
+        return withSound(guessLoop(T, q, m, revealed, bank, strikes, "Yes! " + cap(q[1][i][0]) + " is number " + (i + 1) + ", worth " + q[1][i][1] + "."), "right");
       }
-      if (i >= 0 && ctx.level === "Easy") return guessLoopS(q, m, revealed, bank, strikes, cap(q[1][i][0]) + " is already on the board. Try another answer; no strike this time.", "click");
+      if (i >= 0 && ctx.level === "Easy") return withSound(guessLoop(T, q, m, revealed, bank, strikes, cap(q[1][i][0]) + " is already on the board. Try another answer; no strike this time."), "click");
       strikes++;
       var why = i >= 0 ? cap(typed) + " was already on the board." : "Sorry, " + typed + " is not on the board.";
-      if (strikes >= 3) return steal(q, m, revealed, bank, why + " That's three strikes!");
-      return guessLoopS(q, m, revealed, bank, strikes, why + " Strike " + strikes + ".", "buzz");
+      if (strikes >= 3) return withSound(steal(other(T), T, q, m, revealed, bank, why + " That's three strikes!"), "buzz");
+      return withSound(guessLoop(T, q, m, revealed, bank, strikes, why + " Strike " + strikes + "."), "buzz");
     }
     var info = boardText(q, revealed) + " Strikes: " + strikes + ". Points in the bank: " + bank + ".";
-    var opts = ctx.answers === "type" ? [] : options(q, revealed).map(function (o) { return choice(o, function () { return guess(o); }); });
-    opts.push(choice("Hear the board and the question", function () { return guessLoopS(q, m, revealed, bank, strikes, q[0], null); }));
-    return screen(title + ", your team's turn", (text ? text + " " : "") + info + " Give another answer.", opts,
-      { input: ctx.answers === "type" ? { label: "Type an answer, then press Enter", go: guess } : null });
+    return ask(T, title + ", " + (one ? "your team's turn" : T.Name + "'s turn"), (text ? text + " " : "") + info + " " + prompt(T, "give an answer."), q, revealed, guess);
   }
-  function guessLoopS(q, m, revealed, bank, strikes, text, sound) { var s = guessLoop(q, m, revealed, bank, strikes, text); if (sound) s.sound = sound; return s; }
-  function steal(q, m, revealed, bank, text) {
-    var g = rivalGuess(q, revealed);
-    if (g >= 0) { revealed[g] = true; return roundWin(theirs, q, m, bank + q[1][g][1], text + " " + theirs.name + " gets one guess to steal. They say " + q[1][g][0] + ". It's on the board! They steal the points."); }
-    return roundWin(mine, q, m, bank, text + " " + theirs.name + " gets one guess to steal. They say " + pick(rng, q[2]) + ". Not on the board! Your team keeps the points.");
+  // Team S gets one guess to steal the points that team P built up.
+  function steal(S, P, q, m, revealed, bank, text) {
+    if (S.comp) {
+      var g = rivalGuess(q, revealed);
+      if (g >= 0) { revealed[g] = true; return roundWin(S, q, m, bank + q[1][g][1], text + " " + S.Name + " gets one guess to steal. They say " + q[1][g][0] + ". It's on the board! They steal the points."); }
+      return roundWin(P, q, m, bank, text + " " + S.Name + " gets one guess to steal. They say " + pick(rng, q[2]) + ". Not on the board! " + P.Name + " keeps the points.");
+    }
+    return ask(S, title + ", steal!", text + " " + S.Name + " gets one guess to steal " + bank + " points. " + boardText(q, revealed) + " The question was: " + q[0] + " " + prompt(S, "your steal answer?"), q, revealed, function (i, typed, p) {
+      var who = one ? "You" : p.name;
+      if (i >= 0 && !revealed[i]) { revealed[i] = true; return roundWin(S, q, m, bank + q[1][i][1], who + " said " + typed + ". It's on the board, number " + (i + 1) + "! " + S.Name + " steals the points!", false, "right"); }
+      return roundWin(P, q, m, bank, who + " said " + typed + ". " + (i >= 0 ? "That was already on the board." : "Sorry, that's not on the board.") + " " + P.Name + " keeps the points.", false, "buzz");
+    });
   }
-  function rivalPlays(q, m, revealed, bank, text) {
+  function rivalPlays(T, q, m, revealed, bank, text) {
     var strikes = 0, said = [];
     while (strikes < 3 && !revealed.every(Boolean)) {
       var g = rivalGuess(q, revealed);
@@ -395,61 +521,75 @@ function crowdFavorites(ctx) {
       else { strikes++; said.push(pick(rng, q[2]) + ", strike " + strikes); }
     }
     text += " They guess: " + said.join("; ") + ".";
-    if (strikes < 3) return roundWin(theirs, q, m, bank, text + " They found every answer.");
-    function stealTry(typed) {
-      var i = findAnswer(q, typed);
-      if (i >= 0 && !revealed[i]) { revealed[i] = true; return roundWin(mine, q, m, bank + q[1][i][1], "You said " + typed + ". It's on the board, number " + (i + 1) + "! Your team steals the points!", false, "right"); }
-      return roundWin(theirs, q, m, bank, "You said " + typed + ". " + (i >= 0 ? "That was already on the board." : "Sorry, that's not on the board.") + " " + theirs.name + " keeps the points.", false, "buzz");
-    }
-    var opts = ctx.answers === "type" ? [] : options(q, revealed).map(function (o) { return choice(o, function () { return stealTry(o); }); });
-    return screen(title + ", steal!", text + " Three strikes! Your team gets one guess to steal " + bank + " points. " + boardText(q, revealed) + " The question was: " + q[0], opts,
-      { sound: "buzz", input: ctx.answers === "type" ? { label: "Type your steal answer, then press Enter", go: stealTry } : null });
+    if (strikes < 3) return roundWin(T, q, m, bank, text + " They found every answer.");
+    return withSound(steal(other(T), T, q, m, revealed, bank, text + " Three strikes!"), "buzz");
   }
-  function roundWin(team, q, m, bank, text, sweep, sound) {
-    var pts = bank * m; team.score += pts;
-    if (sweep) earned.push("sweep");
-    var t = text + " " + (team === mine ? "Your team wins " : theirs.name + " wins ") + pts + " points" + (m > 1 ? ", " + (m === 2 ? "doubled" : "tripled") : "") + ". " + revealAll(q) + " " + tally();
-    return screen(title, t, [choice(roundNo >= mults.length ? "See who won" : "Next round", startRound)], { sound: sound || (team === mine ? "cheer" : "aww") });
+  function roundWin(T, q, m, bank, text, sweep, sound) {
+    var pts = bank * m; T.score += pts;
+    if (sweep && T.earned.indexOf("sweep") < 0) T.earned.push("sweep");
+    var t = text + " " + T.Name + " wins " + pts + " points" + (m > 1 ? ", " + (m === 2 ? "doubled" : "tripled") : "") + ". " + revealAll(q) + " " + tally();
+    return screen(title, t, [choice(roundNo >= mults.length ? "See who won" : "Next round", startRound)], { sound: sound || (T.comp ? "aww" : "cheer") });
   }
   function gameOver() {
-    if (mine.score > theirs.score || (mine.score === theirs.score && rng() < 0.5)) {
-      earned.push("crowdwin");
-      return screen(title, "Your team wins the game with " + mine.score + " points! " + theirs.name + " had " + theirs.score + ". You win " + dollars(mine.score) + ", and now it's the Lightning Round! You answer five quick questions, then your teammate " + partner + " answers the same five without hearing yours. Get 200 points together to win $20,000.",
-        [choice("Start the Lightning Round", function () { return lightning(); })], { sound: "fanfare" });
-    }
-    return endScreen(ctx, "crowd", title, Math.round(mine.score / 2), false, theirs.name + " wins the game, " + theirs.score + " to " + mine.score + ". Thanks for playing! You still win a dollar for every two points.", earned);
+    var W = teams[0].score > teams[1].score || (teams[0].score === teams[1].score && rng() < 0.5) ? teams[0] : teams[1], L = other(W);
+    if (W.comp) return endScreen(ctx, "crowd", title, Math.round(teams[0].score / 2), false, W.Name + " wins the game, " + W.score + " to " + L.score + ". Thanks for playing! You still win a dollar for every two points.", teams[0].earned);
+    W.earned.push("crowdwin");
+    var how = W.humans.length > 1 ? listAnd(W.humans.map(function (p) { return p.name; })) + " each answer the same five quick questions, without hearing each other's answers"
+      : (one ? "You answer five quick questions, then your teammate " : W.humans[0].name + " answers five quick questions, then teammate ") + partner + " answers the same five without hearing " + (one ? "yours" : "them");
+    return screen(title, W.Name + " wins the game with " + W.score + " points! " + L.Name + " had " + L.score + ". Now it's the Lightning Round! " + how + ". Get 200 points together to win $20,000.",
+      [choice("Start the Lightning Round", function () { return lightning(W, L); })], { sound: "fanfare" });
   }
-  function lightning() {
-    var lq = qs.slice(qi, qi + 5), mineIdx = [], i = 0, total = 0, said = [];
-    function ask() {
-      var q = lq[i];
-      function answer(typed) {
-        var k = findAnswer(q, typed); mineIdx.push(k);
-        var pts = k >= 0 ? q[1][k][1] : 0; total += pts;
-        said.push(typed + ", " + pts); i++;
-        if (i < 5) { var s = ask(); s.sound = pts ? "reveal" : "buzz"; return s; }
-        return partnerTurn();
+  function lightning(W, L) {
+    var lq = qs.slice(qi, qi + 5), p1 = W.humans[0], p2 = W.humans[1] || null;
+    // One person answers the five questions. "avoid" holds the first person's answers, which cannot be said again.
+    function series(p, avoid, done) {
+      var idxs = [], said = [], total = 0, k = 0, retried = false;
+      function ask5() {
+        var q = lq[k];
+        function answer(typed) {
+          var i = findAnswer(q, typed);
+          if (avoid && i >= 0 && i === avoid[k] && !retried) { retried = true; var d = ask5(); d.text = "That answer was already given. Try another! " + d.text; d.sound = "buzz"; return d; }
+          if (avoid && i === avoid[k]) i = -1;
+          retried = false; idxs.push(i);
+          var pts = i >= 0 ? q[1][i][1] : 0; total += pts; said.push(typed + ", " + pts); k++;
+          if (k < 5) return withSound(ask5(), pts ? "reveal" : "buzz");
+          return done(idxs, said, total);
+        }
+        var opts = ctx.answers === "type" ? [] : shuffle(rng, q[1].slice(0, 4).map(function (a) { return a[0]; }).concat(q[2].slice(0, 2))).map(function (o) { return choice(o, function () { return answer(o); }); });
+        return screen(title + ", Lightning Round", (one ? "Question " : p.name + ", question ") + (k + 1) + " of 5: " + q[0], opts, { input: ctx.answers === "type" ? { label: "Type your answer, then press Enter", go: answer } : null });
       }
-      var opts = ctx.answers === "type" ? [] : shuffle(rng, q[1].slice(0, 4).map(function (a) { return a[0]; }).concat(q[2].slice(0, 2))).map(function (o) { return choice(o, function () { return answer(o); }); });
-      return screen(title + ", Lightning Round", "Question " + (i + 1) + " of 5: " + q[0], opts, { input: ctx.answers === "type" ? { label: "Type your answer, then press Enter", go: answer } : null });
+      return ask5();
     }
-    function partnerTurn() {
+    function lightEnd(said1, t1, part2, t2) {
+      var sum = t1 + t2, win = sum >= 200, prize = win ? 20000 : sum * 5;
+      if (win) W.earned.push("lightning");
+      var text = (one ? "Your answers: " : p1.name + "'s answers: ") + said1.join("; ") + ". That's " + t1 + " points. " + part2 + " Together, " + sum + " points! " +
+        (win ? (one ? "You did it! You win the $20,000 Lightning prize!" : "They did it! " + W.Name + " wins the $20,000 Lightning prize!")
+          : (one ? "So close! You needed 200. You still win $5 for every point, " : "So close! 200 points were needed. " + W.Name + " still wins $5 for every point, ") + dollars(prize) + ".");
+      text += " Points from the game count as dollars too.";
+      if (one) return endScreen(ctx, "crowd", title, W.score + prize, true, text, W.earned, win ? "fanfare" : "applause");
+      var results = W.humans.map(function (p) { return { player: p, amount: W.score + prize, won: true, earned: W.earned }; })
+        .concat(L.humans.map(function (p) { return { player: p, amount: Math.round(L.score / 2), won: false, earned: L.earned }; }));
+      return endMulti(ctx, "crowd", title, results, text + " " + L.Name + " gets a dollar for every two points.", win ? "fanfare" : "applause");
+    }
+    return series(p1, null, function (idx1, said1, t1) {
+      if (p2) {
+        var s = series(p2, idx1, function (idx2, said2, t2) { return lightEnd(said1, t1, p2.name + "'s answers: " + said2.join("; ") + ". That's " + t2 + ".", t2); });
+        s.text = p1.name + " is done. Now pass the device to " + p2.name + ". " + s.text; return s;
+      }
       var lines = [], ptotal = 0;
       lq.forEach(function (q, n) {
         var k = -1;
-        if (rng() < skill) { var open = q[1].map(function (_, j) { return j; }).filter(function (j) { return j !== mineIdx[n]; }); k = rng() < 0.55 ? open[0] : pick(rng, open); }
+        if (rng() < skill) { var open = q[1].map(function (_, j) { return j; }).filter(function (j) { return j !== idx1[n]; }); k = rng() < 0.55 ? open[0] : pick(rng, open); }
         var pts = k >= 0 ? q[1][k][1] : 0; ptotal += pts;
         lines.push(k >= 0 ? q[1][k][0] + ", " + pts : pick(rng, q[2]) + ", 0");
       });
-      var sum = total + ptotal, win = sum >= 200, prize = win ? 20000 : sum * 5;
-      if (win) earned.push("lightning");
-      var text = "Your answers: " + said.join("; ") + ". That's " + total + " points. " + partner + "'s answers: " + lines.join("; ") + ". That's " + ptotal + ". Together, " + sum + " points! " +
-        (win ? "You did it! You win the $20,000 Lightning prize!" : "So close! You needed 200. You still win $5 for every point, " + dollars(prize) + ".");
-      return endScreen(ctx, "crowd", title, mine.score + prize, true, text, earned, win ? "fanfare" : "applause");
-    }
-    return ask();
+      return lightEnd(said1, t1, partner + "'s answers: " + lines.join("; ") + ". That's " + ptotal + ".", ptotal);
+    });
   }
-  return screen(title, "Welcome to " + title + "! I'm " + HOST + ". Today your team plays against " + theirs.name + ". We asked the Sona crowd some questions, and you guess their most popular answers. The top answers are worth the most points. These answers were made up for the game; they are not from a real survey. " + mults.length + " rounds; the last ones count extra. Ready?",
+  var who = one ? "Today your team plays against " + teams[1].name + "." :
+    "Today it's " + teams[0].Name + ", with " + listAnd(teams[0].humans.map(function (p) { return p.name; })) + ", against " + teams[1].Name + ", with " + listAnd(teams[1].humans.map(function (p) { return p.name; })) + ". Players on a team take turns answering.";
+  return screen(title, "Welcome to " + title + "! I'm " + HOST + ". " + who + " We asked the Sona crowd some questions, and you guess their most popular answers. The top answers are worth the most points. These answers were made up for the game; they are not from a real survey. " + mults.length + " rounds; the last ones count extra. Ready?",
     [choice("Let's play", startRound)], { sound: "fanfare" });
 }
 
@@ -693,68 +833,89 @@ function miniAlone(id, ctx) {
   })], { sound: "fanfare" });
 }
 
+// 1 to 4 players. Computer players fill the bidding row up to four, and the Big Wheel up to three.
+// With one player there are one or two pricing games; with more, every player gets one turn on stage.
 function priceParty(ctx) {
-  var rng = ctx.rng, skill = SKILL[ctx.level], title = "Sona Price Party";
-  var segments = ctx.length === "Quick" ? 1 : 2, seg = 0, winnings = 0, won = [], earned = [], played = [];
-  var rivals = rivalNames(ctx, 3), items = shuffle(rng, PRIZES), ii = 0;
+  var rng = ctx.rng, skill = SKILL[ctx.level], title = "Sona Price Party", one = solo(ctx);
+  var hs = ctx.players.map(function (p) { return { p: p, name: p.name, human: true, win: 0, prizes: [], earned: [], played: 0, misses: 0, showcase: false }; });
+  var compNames = rivalNames(ctx, 4);
+  var need = one ? (ctx.length === "Quick" ? 1 : 2) : hs.length, staged = 0;
+  var items = shuffle(rng, PRIZES), ii = 0, played = [];
+  function nm(h) { return one ? "you" : h.name; }
+  function Nm(h) { return cap(nm(h)); }
   function rivalBid(price, taken) {
     var spread = { Easy: 0.5, Medium: 0.35, Hard: 0.2 }[ctx.level], b = Math.max(1, Math.round(price * (1 - spread + rng() * spread * 2) / 10) * 10);
     while (taken.indexOf(b) >= 0) b++;
     return b;
   }
-  function bidding(tries, text) {
-    var item = items[ii++], price = item[1], pos = ri(rng, 0, 3), bids = [], order = [];
-    for (var k = 0; k < 4; k++) order.push(k === pos ? null : rivals[k < pos ? k : k - 1]);
-    function rivalsUntil(stop) {
-      var said = [];
-      for (var k = bids.length; k < stop; k++) {
-        var b;
-        if (k === 3 && rng() < skill * 0.5) b = Math.max.apply(null, bids.map(function (x) { return x[1]; })) + 1;
-        else b = rivalBid(price, bids.map(function (x) { return x[1]; }));
-        bids.push([order[k], b]); said.push(order[k] + " bids " + dollars(b));
+  function bidding(text) {
+    if (ii >= items.length) items = items.concat(shuffle(rng, PRIZES));
+    var item = items[ii++], price = item[1], row = hs.filter(function (h) { return one || !h.played; });
+    var bidders = row.slice();
+    compNames.slice(0, 4 - row.length).forEach(function (n) { bidders.push({ name: n, human: false }); });
+    var order = shuffle(rng, bidders), bids = [], pre = (text ? text + " " : "") + "Here's the next prize up for bids: " + item[0] + "!";
+    function bidsText() { return bids.map(function (b) { return (b[0].human && one ? "you" : b[0].name) + ", " + dollars(b[1]); }).join("; "); }
+    function go(k, said) {
+      if (k >= order.length) return result(said);
+      var b = order[k];
+      if (!b.human) {
+        var v;
+        if (k === order.length - 1 && bids.length && rng() < skill * 0.5) { v = Math.max.apply(null, bids.map(function (x) { return x[1]; })) + 1; while (bids.some(function (x) { return x[1] === v; })) v++; }
+        else v = rivalBid(price, bids.map(function (x) { return x[1]; }));
+        bids.push([b, v]); said.push(b.name + " bids " + dollars(v));
+        return go(k + 1, said);
       }
-      return said;
+      var lead = (pre ? pre + " " : "") + (said.length ? said.join(", ") + ". " : "") + (one ? (bids.length ? "" : "You bid first. ") + "What's your bid, in whole dollars?" : b.name + ", what's your bid, in whole dollars?");
+      pre = "";
+      var inp = { label: "Type " + (one ? "your" : b.name + "'s") + " bid in whole dollars, then press Enter", number: true, go: function (t) {
+        var v = bidFrom(t);
+        if (isNaN(v)) return screen(title, "Please type a bid in whole dollars, like 450.", [hear], { sound: "wrong", input: inp });
+        if (bids.some(function (x) { return x[1] === v; })) return screen(title, "Someone already bid " + dollars(v) + ". Please bid a different amount.", [hear], { sound: "wrong", input: inp });
+        bids.push([b, v]);
+        return go(k + 1, []);
+      } };
+      var hear = choice("Hear the bids again", function () { return screen(title, "The prize: " + item[0] + ". Bids so far: " + (bids.length ? bidsText() : "none") + ".", [hear], { input: inp }); });
+      return screen(title + ", bidding row", lead, [hear], { sound: "bid", input: inp });
     }
-    var before = rivalsUntil(pos);
-    var lead = (text ? text + " " : "") + "Here's the next prize up for bids: " + item[0] + "! " + (before.length ? before.join(", ") + ". " : "You bid first. ") + "What's your bid, in whole dollars?";
-    function result(mine) {
-      bids.push([null, mine]);
-      var after = rivalsUntil(4);
+    function result(said) {
       var under = bids.filter(function (b) { return b[1] <= price; });
-      var t = (after.length ? after.join(", ") + ". " : "") + "The real price is " + dollars(price) + ". ";
+      var t = (said.length ? said.join(", ") + ". " : "") + "The real price is " + dollars(price) + ". ";
       if (!under.length) {
         ii--;
-        return screen(title, t + "Everyone bid too much! Let's bid again on the same prize, and this time go lower than " + dollars(Math.min.apply(null, bids.map(function (b) { return b[1]; }))) + ".", [choice("Bid again", function () { return bidding(tries, ""); })], { sound: "aww" });
+        return screen(title, t + "Everyone bid too much! Let's bid again on the same prize, and this time go lower than " + dollars(Math.min.apply(null, bids.map(function (b) { return b[1]; }))) + ".", [choice("Bid again", function () { return bidding(""); })], { sound: "aww" });
       }
-      var best = under.sort(function (a, b) { return b[1] - a[1]; })[0];
-      if (best[0] === null) {
-        var bonus = mine === price ? 500 : 0;
-        winnings += price + bonus; won.push(item[0]);
-        if (bonus) earned.push("exact");
-        return screen(title, t + "You win " + item[0] + "!" + (bonus ? " And you bid the exact price, so here's a $500 bonus!" : "") + " Come on up to play a pricing game!", [choice("Play the pricing game", function () { return playMini(); })], { sounds: [[0, "cheer"], [600, "cash"]] });
+      var best = under.sort(function (a, b) { return b[1] - a[1]; })[0], w = best[0];
+      if (w.human) {
+        var bonus = best[1] === price ? 500 : 0;
+        w.win += price + bonus; w.prizes.push(item[0]);
+        if (bonus) w.earned.push("exact");
+        row.forEach(function (h) { h.misses = 0; });
+        return screen(title, t + Nm(w) + (one ? " win " : " wins ") + item[0] + "!" + (bonus ? " And " + nm(w) + " bid the exact price, so here's a $500 bonus!" : "") + (one ? " Come on up to play a pricing game!" : " Come on up, " + w.name + ", and play a pricing game!"),
+          [choice("Play the pricing game", function () { return playMini(w); })], { sounds: [[0, "cheer"], [600, "cash"]] });
       }
-      if (tries >= 3) return screen(title, t + best[0] + " wins that one. But you have been such a good sport that the crowd wants you up here anyway! Come on up and play a pricing game!", [choice("Play the pricing game", function () { return playMini(); })], { sound: "cheer" });
-      return bidding(tries + 1, t + best[0] + " wins " + item[0] + ".");
+      row.forEach(function (h) { h.misses++; });
+      var lucky = row.filter(function (h) { return h.misses >= 3; })[0];
+      if (lucky) {
+        lucky.misses = 0;
+        return screen(title, t + w.name + " wins that one. But " + (one ? "you have" : lucky.name + " has") + " been such a good sport that the crowd wants " + nm(lucky) + " up here anyway! Come on up and play a pricing game!", [choice("Play the pricing game", function () { return playMini(lucky); })], { sound: "cheer" });
+      }
+      return bidding(t + w.name + " wins " + item[0] + ".");
     }
-    return screen(title + ", bidding row", lead, [choice("Hear the bids again", function () { return screen(title, "The prize: " + item[0] + ". Bids so far: " + (bids.length ? bids.map(function (b) { return (b[0] || "you") + ", " + dollars(b[1]); }).join("; ") : "none") + ".", [], { input: inp }); })], {
-      sound: "bid", input: (inp = { label: "Type your bid in whole dollars, then press Enter", number: true, go: function (t) {
-        var b = bidFrom(t);
-        if (isNaN(b)) return screen(title, "Please type a bid in whole dollars, like 450.", [], { sound: "wrong", input: inp });
-        if (bids.some(function (x) { return x[1] === b; })) return screen(title, "Someone already bid " + dollars(b) + ". Please bid a different amount.", [], { sound: "wrong", input: inp });
-        return result(b);
-      } }) });
-    var inp;
+    return go(0, []);
   }
-  function playMini() {
-    var left = MINIS.filter(function (m) { return played.indexOf(m.id) < 0; }), m = pick(rng, left);
+  function playMini(h) {
+    var left = MINIS.filter(function (m) { return played.indexOf(m.id) < 0; });
+    if (!left.length) { played = []; left = MINIS.slice(); }
+    var m = pick(rng, left), sub = {};
     played.push(m.id);
-    return screen(title, "Your pricing game is " + m.title + "! " + m.about, [choice("Start " + m.title, function () {
-      return miniGame(m.id, ctx, function (ok, amount, text, extra) {
-        if (ok) { winnings += amount; if (ctx.rec.minisWon.indexOf(m.id) < 0) ctx.rec.minisWon.push(m.id); }
-        earned = earned.concat(extra || []);
-        seg++;
-        var after = " Your winnings so far: " + dollars(winnings) + ".";
-        if (seg < segments) return screen(title, text + after, [choice("Back to the bidding row", function () { return bidding(1, ""); })], { sound: ok ? "fanfare" : "aww" });
+    for (var k in ctx) sub[k] = ctx[k];
+    sub.players = [h.p]; sub.rec = h.p.rec; delete sub.finish;
+    return screen(title, (one ? "Your" : h.name + ", your") + " pricing game is " + m.title + "! " + m.about, [choice("Start " + m.title, function () {
+      return miniGame(m.id, sub, function (ok, amount, text, extra) {
+        if (ok) { h.win += amount; if (h.p.rec.minisWon.indexOf(m.id) < 0) h.p.rec.minisWon.push(m.id); }
+        h.earned = h.earned.concat(extra || []); h.played++; staged++;
+        var after = " " + (one ? "Your winnings so far: " : h.name + "'s winnings so far: ") + dollars(h.win) + ".";
+        if (staged < need) return screen(title, text + after, [choice("Back to the bidding row", function () { return bidding(""); })], { sound: ok ? "fanfare" : "aww" });
         return screen(title, text + after + " Now it's time to spin the Big Wheel!", [choice("Go to the Big Wheel", wheel)], { sound: ok ? "fanfare" : "aww" });
       });
     })], { sound: "lucky" });
@@ -763,49 +924,56 @@ function priceParty(ctx) {
   var WHEEL = [15, 80, 35, 60, 20, 40, 75, 55, 95, 50, 85, 30, 65, 10, 45, 70, 25, 90, 5, 100];
   function spin() { return WHEEL[Math.floor(rng() * WHEEL.length)]; }
   function wheel() {
-    var who = shuffle(rng, [null, rivals[0], rivals[1]]), results = [], i = 0, text = "Three players spin the Big Wheel. Get closest to one dollar without going over. Spin once or twice. Hit one dollar exactly for a $1,000 bonus! ";
+    var spinners = hs.slice();
+    compNames.slice(0, Math.max(0, 3 - hs.length)).forEach(function (n) { spinners.push({ name: n, human: false }); });
+    var who = shuffle(rng, spinners), results = [], i = 0;
+    var text = (spinners.length === 4 ? "Four" : "Three") + " players spin the Big Wheel. Get closest to one dollar without going over. Spin once or twice. Hit one dollar exactly for a $1,000 bonus! ";
     function best() { var ok = results.filter(function (r) { return r[1] <= 100; }); return ok.length ? Math.max.apply(null, ok.map(function (r) { return r[1]; })) : 0; }
     function nextPlayer(t) {
-      if (i >= 3) return wheelEnd(t);
+      if (i >= who.length) return wheelEnd(t);
       var p = who[i];
-      if (p === null) return yourSpin(t, 0, 1);
-      var a = spin(), tot = a, s = t + p + " spins " + wheelText(a);
+      if (p.human) return humanSpin(p, t, 0, 1);
+      var a = spin(), tot = a, s = t + p.name + " spins " + wheelText(a);
       if (a < 100 && (a < 65 || a < best())) { var b = spin(); tot = a + b; s += ", spins again, " + wheelText(b) + ", for " + (tot > 100 ? "a total over one dollar. Too much!" : "a total of " + wheelText(tot) + "."); }
       else s += " and stays.";
       results.push([p, tot]); i++;
       return nextPlayer(s + " ");
     }
-    function yourSpin(t, have, n) {
-      return screen(title + ", Big Wheel", t + (have ? "" : "Your turn! ") + "Pull the wheel for spin " + n + ".", [choice("Spin the wheel", function () {
+    function humanSpin(p, t, have, n) {
+      return screen(title + ", Big Wheel", t + (have ? "" : (one ? "Your turn! " : p.name + ", your turn! ")) + "Pull the wheel for spin " + n + ".", [choice("Spin the wheel", function () {
         var v = spin(), tot = have + v, snd = [[0, "wheel"]];
         if (n === 1 && tot < 100) {
           var s = screen(title + ", Big Wheel", "The wheel slows down... " + wheelText(v) + "! " + (best() ? "The best so far is " + wheelText(best()) + ". " : "") + "Spin again, or stay with " + wheelText(tot) + "?", [
-            choice("Spin again", function () { return yourSpin("", tot, 2); }), choice("Stay with " + wheelText(tot), function () { results.push([null, tot]); i++; return nextPlayer("You stay with " + wheelText(tot) + ". "); })]);
+            choice("Spin again", function () { return humanSpin(p, "", tot, 2); }),
+            choice("Stay with " + wheelText(tot), function () { results.push([p, tot]); i++; return nextPlayer(Nm(p) + (one ? " stay" : " stays") + " with " + wheelText(tot) + ". "); })]);
           s.sounds = snd; return s;
         }
-        results.push([null, tot]); i++;
-        var msg = "The wheel slows down... " + wheelText(v) + "! " + (tot > 100 ? "That's over one dollar. Too much! " : "Your total is " + wheelText(tot) + ". ");
+        results.push([p, tot]); i++;
+        var msg = "The wheel slows down... " + wheelText(v) + "! " + (tot > 100 ? "That's over one dollar. Too much! " : (one ? "Your" : p.name + "'s") + " total is " + wheelText(tot) + ". ");
         var nx = nextPlayer(msg); nx.sounds = snd.concat(tot === 100 ? [[2200, "fanfare"]] : []); return nx;
       })]);
     }
     function wheelEnd(t) {
-      var b = best(), top = results.filter(function (r) { return r[1] === b; }), mine = results.filter(function (r) { return r[0] === null; })[0][1];
-      if (mine === 100) { winnings += 1000; earned.push("wheel"); t += "You spun exactly one dollar! That's a $1,000 bonus! "; }
-      if (top.length > 1 && top.some(function (r) { return r[0] === null; })) {
-        var tie; do { tie = top.map(function (r) { return [r[0], spin()]; }); } while (tie.filter(function (r) { return r[1] === Math.max.apply(null, tie.map(function (x) { return x[1]; })); }).length > 1);
-        var tb = Math.max.apply(null, tie.map(function (x) { return x[1]; })), win = tie.filter(function (r) { return r[1] === tb; })[0][0];
-        t += "It's a tie! One spin each: " + tie.map(function (r) { return (r[0] || "you") + ", " + wheelText(r[1]); }).join("; ") + ". ";
-        top = [[win, b]];
+      results.forEach(function (r) { if (r[0].human && r[1] === 100) { r[0].win += 1000; r[0].earned.push("wheel"); t += Nm(r[0]) + " spun exactly one dollar! That's a $1,000 bonus! "; } });
+      var b = best(), top = results.filter(function (r) { return r[1] === b && b > 0; });
+      if (top.length > 1) {
+        var tie, hi;
+        do { tie = top.map(function (r) { return [r[0], spin()]; }); hi = Math.max.apply(null, tie.map(function (x) { return x[1]; })); } while (tie.filter(function (r) { return r[1] === hi; }).length > 1);
+        t += "It's a tie! One spin each: " + tie.map(function (r) { return nm(r[0]) + ", " + wheelText(r[1]); }).join("; ") + ". ";
+        top = tie.filter(function (r) { return r[1] === hi; });
       }
-      if (b > 0 && top[0][0] === null) return screen(title, t + "You win the Big Wheel and go on to the Showcase!", [choice("Go to the Showcase", showcase)], { sound: "cheer" });
+      if (top.length && top[0][0].human) {
+        var h = top[0][0];
+        return screen(title, t + Nm(h) + (one ? " win the Big Wheel and go" : " wins the Big Wheel and goes") + " on to the Showcase!", [choice("Go to the Showcase", function () { return showcase(h); })], { sound: "cheer" });
+      }
       var w = top.length ? top[0][0] : null;
-      return endScreen(ctx, "price", title, winnings, false, t + (w ? w + " wins the Big Wheel and goes to the Showcase." : "Everyone went over!") + " Your day ends here. You won: " + (won.length ? listAnd(won) + ", " : "") + "for a total of " + dollars(winnings) + ".", earned, winnings ? "applause" : "aww");
+      return endPrice(t + (w ? w.name + " wins the Big Wheel and goes to the Showcase." : "Everyone went over!") + (one ? " Your day ends here." : " That's the end of the show."), "aww");
     }
     return nextPlayer(text);
   }
   // ---- the Showcase
-  function showcase() {
-    var rival = rivals[0];
+  function showcase(h) {
+    var rival = compNames[0];
     function make() {
       var a = pickN(rng, PRIZES, 2), t = pick(rng, TRIPS), parts = [[a[0][0], a[0][1]], [a[1][0], a[1][1]], [t[0], t[1]]];
       if (rng() < 0.5) { var c = pick(rng, CARS); parts.push([c[0], carPrice(rng, c)]); }
@@ -813,24 +981,31 @@ function priceParty(ctx) {
     }
     var mine = make(), theirs = make();
     var rb = Math.round(theirs.total * (1 - ({ Easy: 0.3, Medium: 0.2, Hard: 0.12 }[ctx.level]) + rng() * ({ Easy: 0.42, Medium: 0.3, Hard: 0.2 }[ctx.level])) / 100) * 100;
-    return screen(title + ", Showcase", "Your showcase: " + listAnd(mine.parts.map(function (p) { return p[0]; })) + "! Bid on the total price. Get closer than " + rival + " without going over, and it's all yours. If you are within $250, you win both showcases!", [], { sound: "fanfare",
-      input: { label: "Type your showcase bid in whole dollars, then press Enter", number: true, go: function (t) {
-        var b = bidFrom(t);
-        if (isNaN(b)) return screen(title, "Please type a bid in whole dollars, like 15000.", [], { sound: "wrong", input: this });
-        var d1 = mine.total - b, d2 = theirs.total - rb, t1 = "You bid " + dollars(b) + ". " + rival + "'s showcase was " + listAnd(theirs.parts.map(function (p) { return p[0]; })) + ", and " + rival + " bid " + dollars(rb) + ". ";
-        t1 += "The actual price of " + rival + "'s showcase: " + dollars(theirs.total) + (d2 < 0 ? ", so " + rival + " went over." : ", a difference of " + dollars(d2) + ".") + " ";
-        t1 += "The actual price of your showcase: " + dollars(mine.total) + (d1 < 0 ? ". You went over." : ", a difference of " + dollars(d1) + ".") + " ";
-        var youWin = d1 >= 0 && (d2 < 0 || d1 < d2), both = youWin && d1 <= 250;
-        if (youWin) {
-          winnings += mine.total + (both ? theirs.total : 0); earned.push("showcase");
-          if (mine.parts.length > 3 || (both && theirs.parts.length > 3)) earned.push("car");
-          t1 += both ? "You were within $250! You win BOTH showcases!" : "You win your showcase!";
-        } else t1 += d2 >= 0 ? rival + " wins the showcase." : "You both went over, so nobody wins a showcase today.";
-        return endScreen(ctx, "price", title, winnings, youWin, t1 + " Your total winnings today: " + dollars(winnings) + ".", earned, youWin ? "fanfare" : "aww");
-      } } });
+    var inp = { label: "Type " + (one ? "your" : h.name + "'s") + " showcase bid in whole dollars, then press Enter", number: true, go: function (t) {
+      var b = bidFrom(t);
+      if (isNaN(b)) return screen(title, "Please type a bid in whole dollars, like 15000.", [], { sound: "wrong", input: inp });
+      var d1 = mine.total - b, d2 = theirs.total - rb;
+      var t1 = Nm(h) + (one ? " bid " : " bids ") + dollars(b) + ". " + rival + "'s showcase was " + listAnd(theirs.parts.map(function (p) { return p[0]; })) + ", and " + rival + " bid " + dollars(rb) + ". ";
+      t1 += "The actual price of " + rival + "'s showcase: " + dollars(theirs.total) + (d2 < 0 ? ", so " + rival + " went over." : ", a difference of " + dollars(d2) + ".") + " ";
+      t1 += "The actual price of " + (one ? "your" : h.name + "'s") + " showcase: " + dollars(mine.total) + (d1 < 0 ? ". That's over." : ", a difference of " + dollars(d1) + ".") + " ";
+      var youWin = d1 >= 0 && (d2 < 0 || d1 < d2), both = youWin && d1 <= 250;
+      if (youWin) {
+        h.win += mine.total + (both ? theirs.total : 0); h.showcase = true; h.earned.push("showcase");
+        if (mine.parts.length > 3 || (both && theirs.parts.length > 3)) h.earned.push("car");
+        t1 += both ? "Within $250! " + Nm(h) + (one ? " win" : " wins") + " BOTH showcases!" : Nm(h) + (one ? " win" : " wins") + " the showcase!";
+      } else t1 += d2 >= 0 ? rival + " wins the showcase." : "Both went over, so nobody wins a showcase today.";
+      return endPrice(t1, youWin ? "fanfare" : "aww");
+    } };
+    return screen(title + ", Showcase", (one ? "Your" : h.name + ", your") + " showcase: " + listAnd(mine.parts.map(function (p) { return p[0]; })) + "! Bid on the total price. Get closer than " + rival + " without going over, and it's all yours. Within $250 wins both showcases!", [], { sound: "fanfare", input: inp });
   }
-  return screen(title, "Welcome to " + title + "! I'm " + HOST + ". Your name was picked, so come on down and join the bidding row! Bid on each prize. The closest bid without going over wins it and plays a pricing game. Then spin the Big Wheel, and the winner bids on a showcase. Prices are game prices, close to typical store prices.",
-    [choice("Come on down!", function () { return bidding(1, ""); })], { sounds: [[0, "fanfare"], [1800, "cheer"]] });
+  function endPrice(text, sound) {
+    var summary = hs.map(function (h) { return (one ? "You won: " : h.name + " won: ") + (h.prizes.length ? listAnd(h.prizes) + ", " : "") + "for a total of " + dollars(h.win) + "."; }).join(" ");
+    if (one) return endScreen(ctx, "price", title, hs[0].win, hs[0].showcase, text + " " + summary, hs[0].earned, sound === "aww" && hs[0].win ? "applause" : sound);
+    return endMulti(ctx, "price", title, hs.map(function (h) { return { player: h.p, amount: h.win, won: h.showcase, earned: h.earned }; }), text + " " + summary, sound);
+  }
+  var call = one ? "Your name was picked, so come on down and join the bidding row!" : listAnd(hs.map(function (h) { return h.name; })) + ", come on down and join the bidding row!";
+  return screen(title, "Welcome to " + title + "! I'm " + HOST + ". " + call + " Bid on each prize. The closest bid without going over wins it and plays a pricing game. Then spin the Big Wheel, and the winner bids on a showcase. Prices are game prices, close to typical store prices.",
+    [choice("Come on down!", function () { return bidding(""); })], { sounds: [[0, "fanfare"], [1800, "cheer"]] });
 }
 
 // =================================================================================================
@@ -903,10 +1078,384 @@ function backToSchool(ctx) {
     [choice("Let's go to class", pickClassmate)], { sound: "fanfare" });
 }
 
+// =================================================================================================
+// Sona Irish Spelling Bee (1 to 4 players; computer spellers fill in)
+// A screen may have "say": what the host says. The word is said aloud but never shown.
+// =================================================================================================
+function spelledOut(w) { return w.toUpperCase().split("").join(", "); }
+function maskWord(text, w) { return text.replace(new RegExp("\\b" + w.replace(/[^A-Za-z]/g, "") + "\\b", "gi"), "(the word)"); }
+function spellingBee(ctx) {
+  var rng = ctx.rng, title = "Sona Irish Spelling Bee", one = solo(ctx);
+  var total = Math.max(ctx.players.length, ctx.length === "Quick" ? 3 : 5);
+  var spellers = ctx.players.map(function (p) { return { name: p.name, human: true, ref: p, out: false, words: 0 }; });
+  var spare = shuffle(rng, BEE_SPELLERS.filter(function (n) { return !ctx.players.some(function (p) { return p.name.toLowerCase() === n.toLowerCase(); }); }));
+  while (spellers.length < total) spellers.push({ name: spare.shift(), human: false, out: false, words: 0 });
+  var humans = spellers.filter(function (s) { return s.human; });
+  var piles = BEE.map(function (t) { return shuffle(rng, t); }), tier = 0, roundNo = 0, queue = [], missed = [], champ = null;
+  var prize = ctx.length === "Quick" ? 5000 : 10000;
+  var base = { Easy: 0.8, Medium: 0.9, Hard: 0.97 }[ctx.level];
+  function draw() { if (!piles[tier].length) piles[tier] = shuffle(rng, BEE[tier]); return piles[tier].pop(); }
+  function active() { return spellers.filter(function (s) { return !s.out; }); }
+  function misspell(w) {
+    var a = w.toLowerCase().split(""), i = ri(rng, 1, a.length - 2), k = rng();
+    if (k < 0.4 && a[i] !== a[i + 1]) { var t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; }
+    else if (k < 0.7) a.splice(i, 0, a[i]);
+    else if (k < 0.85 && a.length > 4) a.splice(i, 1);
+    else a[i] = "aeiou".indexOf(a[i]) >= 0 ? "aeiou".replace(a[i], "").charAt(ri(rng, 0, 3)) : a[i] === "s" ? "c" : "s";
+    var m = a.join("");
+    return m === w.toLowerCase() ? w.toLowerCase() + "e" : m;
+  }
+  function startRound(prefix) {
+    roundNo++;
+    if (roundNo > 1) tier = Math.min(4, tier + 1);
+    if (roundNo > 12) return finish(active(), prefix + " After twelve rounds, the judges call it a tie!");
+    queue = active().slice(); missed = [];
+    return turn((prefix ? prefix + " " : "") + "Round " + roundNo + ", at " + BEE_ROUNDS[tier] + ". ");
+  }
+  function computerSpells(s, w) {
+    var ok = rng() < base - tier * 0.12;
+    if (ok) { s.words++; return s.name + " gets " + w[0] + ", and spells: " + spelledOut(w[0]) + ". Correct! "; }
+    missed.push(s);
+    return s.name + " gets " + w[0] + ", and spells: " + spelledOut(misspell(w[0])) + ". I'm sorry, that's incorrect. The correct spelling is " + spelledOut(w[0]) + ". ";
+  }
+  function turn(text) {
+    if (!queue.length) return endRound(text);
+    var s = queue.shift(), w = draw();
+    if (!s.human) return turn(text + computerSpells(s, w));
+    return ask(s, w, text, null);
+  }
+  // A person spells a word. The word is spoken, but the screen only says "(the word)".
+  function ask(s, w, text, extra) {
+    var who = one ? "Your" : s.name + ", your";
+    var inp = { label: "Type the spelling, then press Enter", go: function (t) { return judge(s, w, t); } };
+    var opts = [
+      choice("Hear the word again", function () { return ask(s, w, "", ["The word again.", ""]); }),
+      choice("Definition", function () { return ask(s, w, "", ["Definition: " + w[1], ""]); }),
+      choice("Use it in a sentence", function () { return ask(s, w, "", ["The sentence: " + w[2], ""]); })];
+    var shown, said;
+    if (extra) { shown = maskWord(extra[0], w[0]) + " Type the spelling when you are ready."; said = extra[0] + " The word is: " + w[0] + "."; }
+    else {
+      said = text + who + " word" + (champ ? ", the championship word" : "") + ". Here it comes. You may ask for the word again, the definition, or a sentence. Then type the spelling and press Enter.";
+      shown = maskWord(said, w[0]);
+      said += " The word is: " + w[0] + ". " + w[0] + ".";
+    }
+    return screen(title + ", round " + roundNo, shown, opts, { input: inp, say: said, sound: extra ? null : "bell" });
+  }
+  function judge(s, w, t) {
+    var clean = String(t).toLowerCase().replace(/[^a-z]/g, "");
+    var ok = [w[0]].concat(w.slice(3)).some(function (x) { return x.toLowerCase() === clean; });
+    var text;
+    if (ok) { s.words++; text = pick(rng, CHEERS) + " " + spelledOut(w[0]) + " is correct! "; }
+    else text = "Oh, I'm sorry. " + (clean ? (one ? "You spelled " : s.name + " spelled ") + spelledOut(clean) + ". " : "") + "That's incorrect. The correct spelling is " + spelledOut(w[0]) + ". ";
+    if (champ) {
+      if (ok) return finish([s], text);
+      var back = champ.back; champ = null;
+      back.forEach(function (b) { b.out = false; });
+      return screen(title, text + "So " + listAnd(back.map(function (b) { return b.human && one ? "you" : b.name; })) + " come back, and the bee goes on!", [choice("Next round", function () { return startRound(""); })], { sound: "wrong" });
+    }
+    if (!ok) missed.push(s);
+    var nx = turn(text);
+    nx.sounds = [[0, ok ? "right" : "wrong"]].concat(nx.sounds || (nx.sound ? [[700, nx.sound]] : []));
+    nx.sound = null;
+    return nx;
+  }
+  function endRound(text) {
+    var act = active();
+    if (missed.length === act.length) return screen(title, text + "Everyone missed a word this round, so everyone stays in!", [choice("Next round", function () { return startRound(""); })], { sound: "aww" });
+    missed.forEach(function (m) { m.out = true; });
+    var names = missed.map(function (m) { return m.human && one ? "you" : m.name; });
+    text += missed.length ? cap(listAnd(names)) + (missed.length > 1 || (one && missed[0].human) ? " are" : " is") + " out of the bee. " : "Everyone spelled correctly! ";
+    act = active();
+    if (act.length === 1) return championWord(act[0], missed.slice(), text);
+    if (!act.some(function (a) { return a.human; })) {
+      var w = pick(rng, act);
+      return finish([w], text + (one ? "You're out, but well spelled! " : "All the players are out. ") + "The bee goes on without " + (one ? "you" : "them") + ", and " + w.name + " wins it in the end.");
+    }
+    return screen(title, text + "Still in the bee: " + listAnd(act.map(function (a) { return a.human && one ? "you" : a.name; })) + ".", [choice("Next round", function () { return startRound(""); })], { sound: missed.length ? "aww" : "cheer" });
+  }
+  function championWord(s, back, text) {
+    tier = Math.min(4, tier + 1);
+    champ = { back: back };
+    text += (s.human && one ? "You are" : s.name + " is") + " the last speller standing! To win the bee, " + (s.human && one ? "you" : s.name) + " must spell one more word. ";
+    if (s.human) return ask(s, draw(), text, null);
+    var w = draw(), ok = rng() < base - tier * 0.12;
+    if (ok) { s.words++; return finish([s], text + s.name + " gets " + w[0] + ", and spells: " + spelledOut(w[0]) + ". Correct! "); }
+    champ = null;
+    back.forEach(function (b) { b.out = false; });
+    return screen(title, text + s.name + " gets " + w[0] + ", and spells: " + spelledOut(misspell(w[0])) + ". Incorrect! The correct spelling is " + spelledOut(w[0]) + ". So the spellers from the last round come back!", [choice("Next round", function () { return startRound(""); })], { sound: "aww" });
+  }
+  function finish(champs, text) {
+    var names = champs.map(function (c) { return c.human && one ? "you" : c.name; });
+    text += " " + (champs.length > 1 ? cap(listAnd(names)) + " share the trophy!" : champs[0].human && one ? "You are the champion of the Sona Irish Spelling Bee! Comhghairdeas, that's congratulations in Irish!" : champs[0].name + " is the champion of the Sona Irish Spelling Bee!");
+    text += " Every word spelled right is worth $100, and the champion wins " + dollars(prize) + ".";
+    function amount(h) { return h.words * 100 + (champs.indexOf(h) >= 0 ? prize : 0); }
+    if (one) { var h = humans[0], won = champs.indexOf(h) >= 0; return endScreen(ctx, "bee", title, amount(h), won, text + " " + (one ? "You" : h.name) + " spelled " + h.words + " word" + (h.words === 1 ? "" : "s") + " right.", won ? ["bee"] : [], won ? "fanfare" : "applause"); }
+    return endMulti(ctx, "bee", title, humans.map(function (h) { var won = champs.indexOf(h) >= 0; return { player: h.ref, amount: amount(h), won: won, earned: won ? ["bee"] : [] }; }),
+      text + " Words spelled right: " + humans.map(function (h) { return h.name + ", " + h.words; }).join("; ") + ".", champs.some(function (c) { return c.human; }) ? "fanfare" : "applause");
+  }
+  var cast = one ? "Today you spell against " + listAnd(spellers.slice(1).map(function (s) { return s.name; })) + "." : "Today's spellers are " + listAnd(spellers.map(function (s) { return s.name; })) + ".";
+  return screen(title, "Fáilte, that's welcome in Irish, to the " + title + "! I'm " + HOST + ", and our pronouncer is Mrs. Bríd O'Connor. " + cast + " The bee travels across Ireland, from Dingle to the grand final in Dublin, and the words get harder each round. You hear each word, but it is never shown. Miss a word and you are out at the end of the round, unless everyone misses. The last speller standing must spell one more word to win.",
+    [choice("Let's begin", function () { return startRound(""); })], { sound: "fanfare" });
+}
+
+// =================================================================================================
+// Sona Highland Suitcases (one chooser at a time; with more players, each takes a turn)
+// =================================================================================================
+function highlandSuitcases(ctx) {
+  var rng = ctx.rng, title = "Sona Highland Suitcases";
+  var need = { Easy: 35, Medium: 45, Hard: 55 }[ctx.level];
+  function who() {
+    return screen(title, "Welcome to " + title + "! I'm " + HOST + ", and we're in the Scottish Highlands. Three people from around Scotland are hoping to win a date with you, but each one brought three suitcases: small, medium and large. Inside each is a secret about them. You send someone home after the medium and the large suitcases. Then you open one of your own suitcases, and your last pick decides if it's a date! First, who would you like to meet?",
+      [choice("Men", function () { return worry("man"); }), choice("Women", function () { return worry("woman"); }), choice("Anyone", function () { return worry(null); })], { sound: "fanfare" });
+  }
+  function worry(kind) {
+    return screen(title, "Which would bother you the most?", HIGHLAND_TOPICS.map(function (t) { return choice(cap(t[1]), function () { return meet(kind, t[0]); }); }));
+  }
+  function meet(kind, worst) {
+    var pool = HIGHLANDERS.filter(function (h) { return !kind || h[1] === kind; });
+    var people = pickN(rng, pool, 3).map(function (h) { return { name: h[0], from: h[2], job: h[3], cases: {} }; });
+    ["small", "medium", "large"].forEach(function (size) { var picks = pickN(rng, SUITCASES[size], 3); people.forEach(function (p, i) { p.cases[size] = picks[i]; }); });
+    people.forEach(function (p) {
+      var sc = 50 + ri(rng, -6, 6);
+      ["small", "medium", "large"].forEach(function (size) { var c = p.cases[size], wgt = c[1] * (size === "large" ? 9 : size === "medium" ? 7 : 5); if (c[2] === worst && wgt < 0) wgt *= 2; sc += wgt; });
+      p.score = Math.max(5, Math.min(99, sc + 25));
+    });
+    var best = people.slice().sort(function (a, b) { return b.score - a.score; })[0];
+    function open(size, left) { return left.map(function (p) { return p.name + "'s " + size + " suitcase says: " + p.cases[size][0]; }).join(" "); }
+    var intro = "Here they are! " + people.map(function (p) { return p.name + ", " + p.job + " from " + p.from; }).join(". ") + ". ";
+    function hear(text, cs) { return screen(title, text, cs.concat([choice("Hear the suitcases so far", function () { return screen(title, sofar(), cs); })])); }
+    var stage = "small", left = people.slice();
+    function sofar() { return left.map(function (p) { var t = p.name + ": " + p.cases.small[0]; if (stage !== "small") t += " " + p.cases.medium[0]; if (stage === "large") t += " " + p.cases.large[0]; return t; }).join(" "); }
+    function round1() {
+      return screen(title, intro + "Let's open the small suitcases. " + open("small", left) + " Nobody goes home yet.", [choice("Open the medium suitcases", round2)], { sound: "reveal" });
+    }
+    function round2() {
+      stage = "medium";
+      return hear("Now the medium suitcases. " + open("medium", left) + " Who will you send home?", left.map(function (p) { return choice("Send " + p.name + " home", function () { left = left.filter(function (q) { return q !== p; }); return round3("You send " + p.name + " home. Safe travels, " + p.name + "! "); }); }));
+    }
+    function round3(text) {
+      stage = "large";
+      return hear(text + "Now the large suitcases. " + open("large", left) + " Who will you keep?", left.map(function (p) { return choice("Keep " + p.name, function () { return yours(p, "You keep " + p.name + ", and " + left.filter(function (q) { return q !== p; })[0].name + " heads home. "); }); }));
+    }
+    function yours(p, text) {
+      var mine = pickN(rng, SUITCASES.mine, 3);
+      return screen(title, text + "Now it's your turn. You have three suitcases too, and you don't know what's inside. Choose one to open in front of " + p.name + ".", mine.map(function (m, i) {
+        return choice("Open my suitcase number " + (i + 1), function () {
+          var sc = p.score + m[1] * 8, yes = sc >= need, dt = pick(rng, HIGHLAND_DATES), perfect = p === best;
+          var t = "Your suitcase says: " + m[0] + " " + p.name + " thinks it over... ";
+          var scores = " The match scores were: " + people.map(function (q) { return q.name + ", " + q.score + " percent"; }).join("; ") + ".";
+          if (yes) {
+            var amt = dt[1] + (perfect ? 2000 : 0);
+            return endScreen(ctx, "highland", title, amt, true, t + p.name + " says yes! It's a date: " + dt[0] + ", worth " + dollars(dt[1]) + "!" + (perfect ? " And you picked your best match of the three, so here's a $2,000 bonus!" : "") + scores, perfect ? ["date", "match"] : ["date"], "fanfare");
+          }
+          return endScreen(ctx, "highland", title, 250, false, t + p.name + " says, sorry, it's not a match this time. Here's $250 for the train home." + scores, [], "aww");
+        });
+      }), { sound: "drum" });
+    }
+    return round1();
+  }
+  return who();
+}
+
+// =================================================================================================
+// Sona Twenty-One Trivia (1 to 4 players; computer players fill in up to three)
+// =================================================================================================
+var SUITS = ["hearts", "diamonds", "clubs", "spades"], RANKS = ["ace", "2", "3", "4", "5", "6", "7", "8", "9", "10", "jack", "queen", "king"];
+function newDeck(rng) { var d = []; SUITS.forEach(function (s) { RANKS.forEach(function (r, i) { d.push({ r: r, s: s, v: i === 0 ? 11 : Math.min(10, i + 1) }); }); }); return shuffle(rng, d); }
+function cardName(c) { return "the " + c.r + " of " + c.s; }
+function handTotal(h) { var t = 0, aces = 0; h.forEach(function (c) { t += c.v; if (c.r === "ace") aces++; }); while (t > 21 && aces) { t -= 10; aces--; } return t; }
+var BONUS21 = [0, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+function twentyOne(ctx) {
+  var rng = ctx.rng, skill = SKILL[ctx.level], title = "Sona Twenty-One Trivia", one = solo(ctx);
+  var players = ctx.players.map(function (p) { return { name: p.name, human: true, ref: p, hand: [], stay: false, bust: false, rounds: 0, earned: [], bonus: 0 }; });
+  var spare = rivalNames(ctx, 3);
+  while (players.length < 3) players.push({ name: spare.shift(), human: false, hand: [], stay: false, bust: false, rounds: 0, earned: [], bonus: 0 });
+  var humans = players.filter(function (p) { return p.human; });
+  var toWin = ctx.length === "Quick" ? 1 : 2, roundNo = 0, deck = [], starter = 0;
+  var pool = [];
+  CLIMB.slice(0, 3).forEach(function (b) { b.forEach(function (q) { pool.push(q); }); });
+  SCHOOL.filter(function (q) { return q[0] >= 3; }).forEach(function (q) { pool.push([q[2]].concat(q.slice(3))); });
+  pool = shuffle(rng, pool);
+  var qn = 0;
+  function nextQ() { if (qn >= pool.length) { pool = shuffle(rng, pool); qn = 0; } return pool[qn++]; }
+  function nm(p) { return one && p.human ? "you" : p.name; }
+  function Nm(p) { return cap(nm(p)); }
+  function handText(p) {
+    var cs = p.hand.map(cardName);
+    return (one && p.human ? "You have " : p.name + " has ") + listAnd(cs) + ", for " + handTotal(p.hand) + (p.bust ? ", bust" : p.stay ? ", staying" : "") + ".";
+  }
+  function table() { return players.map(handText).join(" "); }
+  function live() { return players.filter(function (p) { return !p.bust; }); }
+  function open() { return players.filter(function (p) { return !p.bust && !p.stay; }); }
+  function startRound(text) {
+    roundNo++;
+    deck = newDeck(rng);
+    players.forEach(function (p) { p.hand = [deck.pop()]; p.stay = false; p.bust = false; });
+    starter = (roundNo - 1) % players.length;
+    return cardTurn((text ? text + " " : "") + "Round " + roundNo + ". Everyone gets one card. " + table());
+  }
+  function give(p, c) {
+    p.hand.push(c);
+    var t = handTotal(p.hand);
+    if (t > 21) { p.bust = true; return " " + Nm(p) + (one && p.human ? " go" : " goes") + " over 21 with " + t + ". Bust!"; }
+    if (t === 21) return " That makes 21 for " + nm(p) + "!";
+    return " " + Nm(p) + " now " + (one && p.human ? "have " : "has ") + t + ".";
+  }
+  function check(text) {
+    var l = live(), twenty = l.filter(function (p) { return handTotal(p.hand) === 21; });
+    if (twenty.length) return roundWin(twenty, text);
+    if (l.length === 1) return roundWin(l, text + " " + Nm(l[0]) + (one && l[0].human ? " are" : " is") + " the last one in.");
+    if (!l.length) return roundWin([], text);
+    if (!open().length || !deck.length) {
+      var best = Math.max.apply(null, l.map(function (p) { return handTotal(p.hand); }));
+      return roundWin(l.filter(function (p) { return handTotal(p.hand) === best; }), text + (deck.length ? " Everyone left is staying." : " The deck has run out, so the closest to 21 wins."));
+    }
+    return cardTurn(text);
+  }
+  function cardTurn(text) {
+    var c = deck.pop(), q = nextQ(), opts = shuffle(rng, q.slice(1));
+    var order = []; for (var k = 0; k < players.length; k++) { var p = players[(starter + k) % players.length]; if (!p.bust && !p.stay) order.push(p); }
+    starter = (starter + 1) % players.length;
+    var tried = [];
+    function tryNext(t) {
+      var p = order.filter(function (x) { return tried.indexOf(x) < 0; })[0];
+      if (!p) return check(t + " Nobody got it, so " + cardName(c) + " goes away.");
+      tried.push(p);
+      if (!p.human) {
+        if (rng() < skill * 0.9) return decideComputer(p, t + " " + p.name + " answers " + q[1] + ". Correct!");
+        return tryNext(t + " " + p.name + " answers " + pick(rng, q.slice(2)) + ". Wrong.");
+      }
+      var parts = answerParts(ctx, opts, q[1], [q[1]], function (ok, said) {
+        if (ok) return decideHuman(p, pick(rng, CHEERS) + " " + q[1] + " is right!");
+        var nx = tryNext(pick(rng, OOPS) + " The answer is " + q[1] + ".");
+        if (!nx.sound && !nx.sounds) nx.sound = "wrong";
+        return nx;
+      }, [choice("Hear the table", function () { var s = tryAgain(); s.text = table() + " " + s.text; return s; })]);
+      function tryAgain() { return screen(title + ", round " + roundNo, (one ? "" : p.name + ", ") + "the card in play is " + cardName(c) + ". The question: " + q[0] + (ctx.answers === "type" ? "" : " Choices: " + opts.map(function (o, i) { return (i + 1) + ", " + o; }).join("; ") + "."), parts.choices, { input: parts.input }); }
+      var s = tryAgain();
+      s.text = (t ? t + " " : "") + s.text;
+      s.sound = "reveal";
+      return s;
+    }
+    function decideComputer(p, t) {
+      var mine = handTotal(p.hand.concat([c])), others = open().filter(function (x) { return x !== p; });
+      var victim = others.filter(function (x) { return handTotal(x.hand.concat([c])) > 21; })[0];
+      if (mine <= 21 && (mine >= handTotal(p.hand) || !victim)) {
+        t += " " + p.name + " keeps " + cardName(c) + "." + give(p, c);
+        if (!p.bust && handTotal(p.hand) < 21 && handTotal(p.hand) >= ({ Easy: 15, Medium: 17, Hard: 18 }[ctx.level])) { p.stay = true; t += " " + p.name + " stays."; }
+        return check(t);
+      }
+      var to = victim || others.sort(function (a, b) { return handTotal(b.hand) - handTotal(a.hand); })[0];
+      if (!to) return check(t + " " + p.name + " lets " + cardName(c) + " go.");
+      return check(t + " " + p.name + " gives " + cardName(c) + " to " + nm(to) + "." + give(to, c));
+    }
+    function decideHuman(p, t) {
+      var others = open().filter(function (x) { return x !== p; });
+      var cs = [choice("Keep " + cardName(c) + ", for " + handTotal(p.hand.concat([c])), function () {
+        var r = t + " " + Nm(p) + (one ? " keep it." : " keeps it.") + give(p, c);
+        if (!p.bust && handTotal(p.hand) < 21) return stayOrGo(p, r);
+        return check(r);
+      })].concat(others.map(function (o) { return choice("Give it to " + o.name + ", who has " + handTotal(o.hand), function () { return check(t + " " + Nm(p) + (one ? " give " : " gives ") + cardName(c) + " to " + o.name + "." + give(o, c)); }); }));
+      cs.push(choice("Hear the table", function () { var s = decideHuman(p, ""); s.text = table() + " " + s.text; return s; }));
+      return screen(title + ", round " + roundNo, (t ? t + " " : "") + (one ? "You" : p.name + ", you") + " win " + cardName(c) + ". You have " + handTotal(p.hand) + ". Keep it, or give it to another player?", cs, { sound: "right" });
+    }
+    function stayOrGo(p, t) {
+      return screen(title + ", round " + roundNo, t + " Stay with " + handTotal(p.hand) + ", or keep playing for more cards?", [
+        choice("Keep playing", function () { return check(""); }),
+        choice("Stay with " + handTotal(p.hand), function () { p.stay = true; return check(Nm(p) + (one ? " stay" : " stays") + " with " + handTotal(p.hand) + "."); })]);
+    }
+    return tryNext((text ? text + " " : "") + "The card in play is " + cardName(c) + ".");
+  }
+  function roundWin(ws, text) {
+    ws.forEach(function (w) { w.rounds++; });
+    var t = (text ? text + " " : "") + table() + " " + (ws.length ? listAnd(ws.map(nm)).replace(/^you/, "You") + (ws.length > 1 || (one && ws[0].human) ? " win" : " wins") + " round " + roundNo + "!" : "Everyone went bust! Nobody wins the round.");
+    var champs = players.filter(function (p) { return p.rounds >= toWin; });
+    if (champs.length || roundNo >= toWin * 3) {
+      var most = Math.max.apply(null, players.map(function (p) { return p.rounds; }));
+      var w = (champs.length ? champs : players.filter(function (p) { return p.rounds === most; }));
+      w = w.filter(function (p) { return p.human; })[0] || w[0];
+      if (w.human) return screen(title, t + " " + Nm(w) + (one ? " win" : " wins") + " the game! Now the bonus round: build three hands at once. Each card goes on hand 1, 2 or 3. Every hand that makes exactly 21 adds to the prize, up to $100,000. Three busts, or twenty cards, ends the round.", [choice("Start the bonus round", function () { return bonus(w); })], { sound: "fanfare" });
+      return done(t + " " + w.name + " wins the game.");
+    }
+    return screen(title, t + " Rounds won: " + players.map(function (p) { return nm(p) + ", " + p.rounds; }).join("; ") + ".", [choice("Next round", function () { return startRound(""); })], { sound: ws.some(function (p) { return p.human; }) ? "cheer" : "aww" });
+  }
+  function bonus(w) {
+    var bd = newDeck(rng), hands = [[], [], []], made = 0, busts = 0, n = 0;
+    function step(text) {
+      if (busts >= 3 || n >= 20) {
+        w.bonus = BONUS21[Math.min(made, BONUS21.length - 1)];
+        w.earned.push("twentyone"); if (made >= 5) w.earned.push("five21");
+        return done((text ? text + " " : "") + "The bonus round is over. " + made + " hands of 21, for a bonus of " + dollars(w.bonus) + "!");
+      }
+      var c = bd.pop(); n++;
+      var cs = hands.map(function (h, i) { return choice("Hand " + (i + 1) + ", which has " + handTotal(h) + ", would make " + handTotal(h.concat([c])), function () {
+        h.push(c); var t = handTotal(h), msg;
+        if (t === 21) { made++; hands[i] = []; msg = "Twenty-one on hand " + (i + 1) + "! That's " + made + "."; }
+        else if (t > 21) { busts++; hands[i] = []; msg = "Hand " + (i + 1) + " goes over with " + t + ". Bust number " + busts + "."; }
+        else msg = "Hand " + (i + 1) + " has " + t + ".";
+        var s = step(msg); s.sound = t === 21 ? "cash" : t > 21 ? "buzz" : "click"; return s;
+      }); });
+      return screen(title + ", bonus round", (text ? text + " " : "") + "Card " + n + " of 20: " + cardName(c) + ". Hands of 21 so far: " + made + ". Busts: " + busts + ". Where does it go?", cs);
+    }
+    return step("");
+  }
+  function done(text) {
+    var amount = function (h) { return h.rounds * 1000 + h.bonus; };
+    var all = text + " Each round won is worth $1,000.";
+    if (one) { var h = humans[0]; return endScreen(ctx, "twentyone", title, amount(h), h.bonus > 0 || h.earned.indexOf("twentyone") >= 0, all, h.earned, h.earned.length ? "fanfare" : "applause"); }
+    return endMulti(ctx, "twentyone", title, humans.map(function (h) { return { player: h.ref, amount: amount(h), won: h.earned.indexOf("twentyone") >= 0, earned: h.earned }; }), all);
+  }
+  var cast = one ? "Today you play against " + players[1].name + " and " + players[2].name + "." : "Today's players are " + listAnd(players.map(function (p) { return p.name + (p.human ? "" : ", a computer player"); })) + ".";
+  return screen(title, "Welcome to " + title + "! I'm " + HOST + ". " + cast + " A card is turned up and a question is asked. Answer it right to win the card, then keep it or give it to someone else. Get 21, or the closest to 21 without going over. Aces count 11 or 1. If the deck runs out, the closest to 21 wins the round. You may stay at any time after you keep a card. Win " + (toWin > 1 ? "two rounds" : "one round") + " to play the bonus round for up to $100,000.",
+    [choice("Deal the cards", function () { return startRound(""); })], { sound: "fanfare" });
+}
+
+// ---- saving and continuing a game ------------------------------------------------------------
+// A game is saved as its settings, its random seed and every move so far. To continue it,
+// the game is started again with the same seed and the moves are played back, so it comes
+// back exactly where it was left.
+function newGame(show, settings, names, seed) {
+  return { v: VERSION, show: show, seed: seed >>> 0, level: settings.level, length: settings.length, answers: settings.answers,
+    names: names, actions: [], date: today() };
+}
+// players: [{ name, rec }] in the same order as game.names. save(): keeps the records.
+function Session(game, players, save) {
+  this.game = game;
+  this.ctx = { rng: makeRng(game.seed), level: game.level, length: game.length, answers: game.answers, players: players, rec: players[0].rec, save: save };
+  this.screen = startShow(game.show, this.ctx);
+  var moves = game.actions || [];
+  game.actions = [];
+  for (var i = 0; i < moves.length && !this.screen.done; i++) {
+    if (typeof moves[i].t === "string") this.type(moves[i].t); else this.choose(moves[i].c);
+  }
+}
+Session.prototype.choose = function (i) {
+  var c = this.screen.choices[i];
+  if (!c) throw new Error("That choice is not on this screen.");
+  var s = c.go();
+  this.game.actions.push({ c: i });
+  this.screen = s;
+  return s;
+};
+Session.prototype.type = function (text) {
+  if (!this.screen.input) throw new Error("There is no box to type in on this screen.");
+  var s = this.screen.input.go(String(text));
+  this.game.actions.push({ t: String(text) });
+  this.screen = s;
+  return s;
+};
+// A short line about a saved game, for the Shows page.
+function savedLine(game) {
+  var who = game.names.map(function (n) { return n.name; });
+  return "Continue " + showTitle(game.show) + ", saved " + game.date + (who.length > 1 ? ", with " + listAnd(who) : "") + ", " + game.actions.length + " moves in";
+}
+
 var HELP_TEXT = [
-  APP_NAME + ", version " + VERSION + ". Five game shows and eight pricing mini games in one app, made for blind and sighted players. Copyright 2026 Carol and Josh (jhdrummer3). Free software under the GNU Affero General Public License, version 3 or later.",
-  "The shows: Sona Brain Board, Sona Crowd Favorites, Sona Million Climb, Sona Price Party and Sona Back to School. They play like famous TV game shows, but the names, questions, host and sounds are all our own.",
-  "Every show works the same way. Your host reads everything aloud. Choose with the buttons, or press the number keys 1 to 9. When a box to type in appears, type and press Enter. Hear it again repeats what was just said. Leave the show goes back to the list; money from a show you leave is not kept.",
+  APP_NAME + ", version " + VERSION + ". Eight game shows and eight pricing mini games in one app, made for blind and sighted players. Copyright 2026 Carol and Josh (jhdrummer3). Free software under the GNU Affero General Public License, version 3 or later.",
+  "The shows: Sona Brain Board, Sona Crowd Favorites, Sona Million Climb, Sona Price Party, Sona Irish Spelling Bee, Sona Highland Suitcases, Sona Twenty-One Trivia and Sona Back to School. They play like famous TV game shows, but the names, questions, host and sounds are all our own.",
+  "Every show can have 1 to 4 players, taking turns on the same device. Choose how many when you start a show. Each player signs in with their own profile and password, makes a new profile, or plays as a guest, and everyone's winnings go into their own Sona Bank. In Brain Board, the player in control picks and answers first, and after a miss or a pass the next player may try. In Crowd Favorites, the players make two teams. In Price Party, everyone bids and every player gets a turn on stage. In Million Climb, Back to School and the mini games, each player plays a whole game in turn, and then the standings are read.",
+  "Your game is saved after every move. Save and leave takes you back to the list; the game is waiting under Continue on the Shows page, even after you close the app. Guests cannot save a game.",
+  "Every show works the same way. Your host reads everything aloud. Choose with the buttons, or press the number keys 1 to 9. When a box to type in appears, type and press Enter. Hear it again repeats what was just said. Save and leave keeps the game for later. Leave and delete this game ends it without keeping any money.",
   "Keys: number keys choose. F1 help. F2 voice on or off. F3 sound effects on or off. F5 or R hear it again. Escape goes back. On Linux, Control plus 1 to 5 opens the tabs.",
   "Settings: Easy, Medium or Hard changes how good the other players are and how strict some games are. Quick or Standard changes how long Brain Board, Crowd Favorites and Price Party are. Answers: choose from a list, or type your answers in Brain Board and Crowd Favorites. Typed answers forgive small spelling slips.",
   "Your Sona Bank adds up everything you win, in every show. Badges are given for great moments, like winning a car or the top prize. Nothing is sent anywhere: your profile and winnings stay on this device.",
