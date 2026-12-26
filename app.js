@@ -310,7 +310,7 @@ function settingsPage() {
   say("Settings. Level, game length, how you answer, voice, sounds and looks.", true);
 }
 function helpPage(back) {
-  const body = reading(HELP_TEXT + "\n\nSound effects:\n" + Object.keys(SK.SOUND_GUIDE).map(k => SK.SOUND_GUIDE[k]).join(".\n") + ".", "Help");
+  const body = reading(HELP_TEXT + "\n\nSound effects:\n" + Object.keys(SK.SOUND_GUIDE).map(k => SK.SOUND_GUIDE[k]).join(".\n") + "." + "\n\nEach show's own sounds:\n" + Object.keys(SK.SHOW_GUIDE).map(k => k + ": " + SK.SHOW_GUIDE[k]).join(".\n") + ".", "Help");
   page("help", "About and Help", [body, btn("Back", back)], body, back, signedIn ? "about" : null);
   say("About and Help. The help text has focus.", true);
 }
