@@ -68,7 +68,20 @@ Sign in with a profile, which can have a password, or play as a guest. Your Sona
 
 ## Sounds
 
-Every sound is made by the app itself, with a small synthesizer, at 48,000 Hz in stereo. On Linux they are saved as 24-bit WAV files. There are 23: a doorbell, chimes, a buzzer, crowd cheers and aww, applause, trumpets, a sad slide, a cash register, a drum roll, a thinking tune, the Big Wheel clicking, chips bouncing off pegs, footsteps, a fall and a school bell.
+Every sound is made by the app itself, with a small synthesizer, at 48,000 Hz in stereo. On Linux they are saved as 24-bit WAV files. There are 75.
+
+Each show has its own sounds, so you can tell the shows apart by ear. The real TV shows' music and sounds belong to their owners, so none of them are copied. These are new sounds made in the same spirit:
+
+- Sona Brain Board: bright mallets to open, a quick sweep as the board fills, a two-note ding for right, a low double tone for wrong, a ticking music box while you think, and a zap for a Lucky Clue.
+- Sona Crowd Favorites: funky brass to open, a card flip and bell as an answer shows on the board, a loud honking buzzer for a strike, and a big studio crowd.
+- Sona Million Climb: a deep dramatic swell to open, a low hit with each question, a heartbeat while you think, a big boom when you lock in, a rising sting for right and a deep fall for wrong.
+- Sona Price Party and the mini games: a bouncy brass jingle, bells for bids and right answers, a short horn for wrong, a sad trombone for losing, the Big Wheel, pegs, footsteps and a falling whistle.
+- Sona Irish Spelling Bee: a tin whistle jig with a frame drum, a hand bell before each word, a harp for right, and the judge's desk bell for a wrong spelling.
+- Sona Highland Suitcases: bagpipes, a pipe band drum roll, suitcase latches clicking open, and a drone sigh when someone goes home.
+- Sona Twenty-One Trivia: a card shuffle, cards dealt and flipped, chips for right, a bust buzzer over 21, and jackpot bells for 21.
+- Sona Back to School: a school bell and xylophone, chalk taps on the board, a xylophone for right, a cartoon boing for wrong, and a classroom of kids cheering.
+
+Help (F1) lists every sound.
 
 ## Build and install
 

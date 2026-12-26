@@ -6,7 +6,7 @@
 // and call go() when a choice is made or something is typed.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 "use strict";
-var APP_NAME = "Sona Game Shows", VERSION = "1.0.0";
+var APP_NAME = "Sona Game Shows", VERSION = "1.1.0";
 var HOST = "Sunny";
 
 // ---- small helpers ---------------------------------------------------------------------------
@@ -25,6 +25,13 @@ function wheelText(v) { return v === 100 ? "one dollar" : v + " cents"; }
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 function listAnd(a) { return a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
 function choice(label, go) { return { label: label, go: go }; }
+// Plays sound n first, then the screen's own sounds a moment later.
+function soundFirst(s, n) {
+  var rest = s.sounds || (s.sound ? [[0, s.sound]] : []);
+  s.sounds = [[0, n]].concat(rest.map(function (x) { return [x[0] + 800, x[1]]; }));
+  s.sound = null;
+  return s;
+}
 function screen(title, text, choices, extra) {
   var s = { title: title, text: text, choices: choices || [] };
   for (var k in extra || {}) s[k] = extra[k];
@@ -325,9 +332,9 @@ function brainBoard(ctx) {
       return others(c, t, tr);
     }
     function answered(ok) {
-      if (ok) { h.score += c.value; control = players.indexOf(h); return next(pick(rng, CHEERS) + " " + c.clue[1] + " is right. " + Nm(h) + " " + verb(h, "earn") + " " + dollars(c.value) + ". " + scores()); }
+      if (ok) { h.score += c.value; control = players.indexOf(h); return soundFirst(next(pick(rng, CHEERS) + " " + c.clue[1] + " is right. " + Nm(h) + " " + verb(h, "earn") + " " + dollars(c.value) + ". " + scores()), "right"); }
       h.score -= c.value;
-      return passOn(pick(rng, OOPS) + " That costs " + nm(h) + " " + dollars(c.value) + ".", tried.concat([h]));
+      return soundFirst(passOn(pick(rng, OOPS) + " That costs " + nm(h) + " " + dollars(c.value) + ".", tried.concat([h])), "wrong");
     }
     var parts = answerParts(ctx, choicesFor(c), c.clue[1], accepted(c), answered, [
       choice(one ? "Pass and let the others try" : "Pass", function () { return passOn(one ? "You pass." : h.name + " passes.", tried.concat([h])); }),
@@ -349,7 +356,7 @@ function brainBoard(ctx) {
     function done(ok) {
       h.score += ok ? bet : -bet; control = players.indexOf(h);
       if (ok) earned[h.name].push("lucky");
-      return next((ok ? pick(rng, CHEERS) + " " + c.clue[1] + " is right! " + Nm(h) + " " + verb(h, "win") + " " + dollars(bet) + "." : pick(rng, OOPS) + " The answer was " + c.clue[1] + ". " + Nm(h) + " " + (one ? "lose " : "loses ") + dollars(bet) + ".") + " " + scores());
+      return soundFirst(next((ok ? pick(rng, CHEERS) + " " + c.clue[1] + " is right! " + Nm(h) + " " + verb(h, "win") + " " + dollars(bet) + "." : pick(rng, OOPS) + " The answer was " + c.clue[1] + ". " + Nm(h) + " " + (one ? "lose " : "loses ") + dollars(bet) + ".") + " " + scores()), ok ? "right" : "wrong");
     }
     var parts = answerParts(ctx, choicesFor(c), c.clue[1], accepted(c), done, [choice("Hear the clue again", function () { return screen(title + ", Lucky Clue", c.clue[0], parts.choices, { input: parts.input }); })]);
     return screen(title + ", Lucky Clue", (one ? "You bet " : h.name + " bets ") + dollars(bet) + ". The clue: " + c.clue[0], parts.choices, { input: parts.input, sound: "think" });
@@ -1410,6 +1417,27 @@ function twentyOne(ctx) {
     [choice("Deal the cards", function () { return startRound(""); })], { sound: "fanfare" });
 }
 
+// ---- each show's own sounds ------------------------------------------------------------------
+// The games ask for plain sounds like "right" or "fanfare". Each show swaps them for its own
+// version (all made in sounds.js), so every show sounds different. Mini games use Price Party's.
+var SHOW_SOUNDS = {
+  board: { fanfare: "board_open", reveal: "board_reveal", think: "board_think", right: "board_right", wrong: "board_wrong", lucky: "board_lucky", levelup: "board_double", applause: "board_win" },
+  crowd: { fanfare: "crowd_open", reveal: "crowd_reveal", right: "crowd_ding", buzz: "crowd_strike", wrong: "crowd_strike", cheer: "crowd_cheer", click: "crowd_flip", applause: "crowd_cheer" },
+  climb: { fanfare: "climb_open", reveal: "climb_question", think: "climb_think", drum: "climb_lock", right: "climb_right", wrong: "climb_wrong", lose: "climb_wrong", applause: "climb_win" },
+  price: { fanfare: "price_open", bid: "price_bid", right: "price_ding", wrong: "price_horn", aww: "price_lose", lose: "price_lose", cheer: "price_cheer", lucky: "price_lucky", applause: "price_cheer" },
+  bee: { fanfare: "bee_open", bell: "bee_word", right: "bee_right", wrong: "bee_wrong", cheer: "bee_cheer", applause: "bee_cheer" },
+  highland: { fanfare: "highland_open", reveal: "highland_latch", drum: "highland_drum", aww: "highland_aww", applause: "highland_win" },
+  twentyone: { fanfare: "cards_open", reveal: "cards_deal", click: "cards_flip", right: "cards_right", wrong: "cards_wrong", buzz: "cards_bust", cash: "cards_21", cheer: "cards_cheer", applause: "cards_cheer" },
+  school: { fanfare: "school_open", reveal: "school_chalk", think: "school_think", right: "school_right", wrong: "school_wrong", lose: "school_wrong", cheer: "school_kids", applause: "school_kids" }
+};
+function showSounds(show) { return SHOW_SOUNDS[show] || (MINIS.some(function (m) { return m.id === show; }) ? SHOW_SOUNDS.price : {}); }
+function themed(show, s) {
+  var t = showSounds(show);
+  if (s.sound && t[s.sound]) s.sound = t[s.sound];
+  if (s.sounds) s.sounds = s.sounds.map(function (x) { return [x[0], t[x[1]] || x[1]]; });
+  return s;
+}
+
 // ---- saving and continuing a game ------------------------------------------------------------
 // A game is saved as its settings, its random seed and every move so far. To continue it,
 // the game is started again with the same seed and the moves are played back, so it comes
@@ -1422,7 +1450,7 @@ function newGame(show, settings, names, seed) {
 function Session(game, players, save) {
   this.game = game;
   this.ctx = { rng: makeRng(game.seed), level: game.level, length: game.length, answers: game.answers, players: players, rec: players[0].rec, save: save };
-  this.screen = startShow(game.show, this.ctx);
+  this.screen = themed(game.show, startShow(game.show, this.ctx));
   var moves = game.actions || [];
   game.actions = [];
   for (var i = 0; i < moves.length && !this.screen.done; i++) {
@@ -1432,14 +1460,14 @@ function Session(game, players, save) {
 Session.prototype.choose = function (i) {
   var c = this.screen.choices[i];
   if (!c) throw new Error("That choice is not on this screen.");
-  var s = c.go();
+  var s = themed(this.game.show, c.go());
   this.game.actions.push({ c: i });
   this.screen = s;
   return s;
 };
 Session.prototype.type = function (text) {
   if (!this.screen.input) throw new Error("There is no box to type in on this screen.");
-  var s = this.screen.input.go(String(text));
+  var s = themed(this.game.show, this.screen.input.go(String(text)));
   this.game.actions.push({ t: String(text) });
   this.screen = s;
   return s;
@@ -1452,7 +1480,7 @@ function savedLine(game) {
 
 var HELP_TEXT = [
   APP_NAME + ", version " + VERSION + ". Eight game shows and eight pricing mini games in one app, made for blind and sighted players. Copyright 2026 Carol and Josh (jhdrummer3). Free software under the GNU Affero General Public License, version 3 or later.",
-  "The shows: Sona Brain Board, Sona Crowd Favorites, Sona Million Climb, Sona Price Party, Sona Irish Spelling Bee, Sona Highland Suitcases, Sona Twenty-One Trivia and Sona Back to School. They play like famous TV game shows, but the names, questions, host and sounds are all our own.",
+  "The shows: Sona Brain Board, Sona Crowd Favorites, Sona Million Climb, Sona Price Party, Sona Irish Spelling Bee, Sona Highland Suitcases, Sona Twenty-One Trivia and Sona Back to School. They play like famous TV game shows, but the names, questions, host and sounds are all our own. Each show has its own sound effects.",
   "Every show can have 1 to 4 players, taking turns on the same device. Choose how many when you start a show. Each player signs in with their own profile and password, makes a new profile, or plays as a guest, and everyone's winnings go into their own Sona Bank. In Brain Board, the player in control picks and answers first, and after a miss or a pass the next player may try. In Crowd Favorites, the players make two teams. In Price Party, everyone bids and every player gets a turn on stage. In Million Climb, Back to School and the mini games, each player plays a whole game in turn, and then the standings are read.",
   "Your game is saved after every move. Save and leave takes you back to the list; the game is waiting under Continue on the Shows page, even after you close the app. Guests cannot save a game.",
   "Every show works the same way. Your host reads everything aloud. Choose with the buttons, or press the number keys 1 to 9. When a box to type in appears, type and press Enter. Hear it again repeats what was just said. Save and leave keeps the game for later. Leave and delete this game ends it without keeping any money.",
