@@ -5,10 +5,10 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const www = path.join(__dirname, "..", "www");
-const ctxv = { console, Math, Date, JSON, String, Number, Array, Object, RegExp, parseInt, parseFloat, isNaN, Error };
+const ctxv = { console, Math, Date, JSON, String, Number, Array, Object, RegExp, parseInt, parseFloat, isNaN, Error, Float32Array, Uint8Array, DataView };
 vm.createContext(ctxv);
-for (const f of ["board.js", "surveys.js", "climb.js", "school.js", "prices.js", "spelling.js", "highland.js", "shows.js"]) vm.runInContext(fs.readFileSync(path.join(www, f), "utf8"), ctxv, { filename: f });
-const G = vm.runInContext("({ SHOWS, MINIS, BADGES, BOARD, FINALS, SURVEYS, CLIMB, SCHOOL, MILLION, SMALL, PRIZES, CARS, TRIPS, startShow, newRecord, fixRecord, makeRng, matches, normal, HELP_TEXT, LADDER, Session, newGame, savedLine, BEE, SUITCASES, HIGHLANDERS })", ctxv);
+for (const f of ["sounds.js", "board.js", "surveys.js", "climb.js", "school.js", "prices.js", "spelling.js", "highland.js", "shows.js"]) vm.runInContext(fs.readFileSync(path.join(www, f), "utf8"), ctxv, { filename: f });
+const G = vm.runInContext("({ SK, SHOW_SOUNDS, SHOWS, MINIS, BADGES, BOARD, FINALS, SURVEYS, CLIMB, SCHOOL, MILLION, SMALL, PRIZES, CARS, TRIPS, startShow, newRecord, fixRecord, makeRng, matches, normal, HELP_TEXT, LADDER, Session, newGame, savedLine, BEE, SUITCASES, HIGHLANDERS })", ctxv);
 let fails = 0, screens = 0;
 function ok(c, m) { if (!c) { fails++; if (fails < 25) console.log("FAIL:", m); } }
 
@@ -82,6 +82,12 @@ function act(s, rng, smart, style) {
   return { c: s.choices.indexOf(pickc) };
 }
 const NAMES = ["Carol", "Josh", "Ann", "Grace"];
+// Every sound a screen asks for must exist. Count which sounds each show really plays.
+const heard = {};
+function checkSounds(id, s) {
+  const names = (s.sound ? [s.sound] : []).concat((s.sounds || []).map(x => x[1]));
+  for (const n of names) { ok(G.SK.SOUND_NAMES.indexOf(n) >= 0, id + " asks for a sound that does not exist: " + n); (heard[id] = heard[id] || new Set()).add(n); }
+}
 // Plays one game through a Session, the way the apps do. Halfway, the game is saved
 // and continued from the saved moves, to check that it comes back exactly the same.
 function playOnce(id, opts, seed, smart, count) {
@@ -92,6 +98,7 @@ function playOnce(id, opts, seed, smart, count) {
     const s = sess.screen;
     const move = act(s, rng, smart, id);
     const next = move.t !== undefined ? sess.type(move.t) : sess.choose(move.c);
+    checkSounds(id, next);
     if (steps === stopAt && !next.done) {
       const saved = JSON.parse(JSON.stringify(game)), text = next.text;
       const again = new G.Session(saved, players, () => {});
@@ -127,6 +134,17 @@ console.log("1 to 4 players: " + ids.length + " games x 4 player counts x 8 sett
 let millions = 0;
 for (let k = 0; k < 30; k++) { const r = playOnce("climb", { level: "Medium", length: "Standard", answers: "choose" }, 9000 + k, true); if (r.history[0].amount === 1000000) millions++; }
 ok(millions === 30, "a player who knows every answer wins the million every time (" + millions + " of 30)");
+// Each show plays its own sounds, and every sound is 24-bit, 48,000 Hz stereo.
+for (const show in G.SHOW_SOUNDS) {
+  const own = [...new Set(Object.values(G.SHOW_SOUNDS[show]))], got = own.filter(n => heard[show] && heard[show].has(n));
+  ok(got.length >= 4, show + " plays at least 4 of its own sounds (" + got.length + ")");
+  console.log("sounds".padEnd(8), show.padEnd(10), "plays", got.length, "of its", own.length, "own sounds");
+}
+for (const m of G.MINIS) ok(heard[m.id] && [...heard[m.id]].some(n => /^price_/.test(n)), m.id + " uses the Price Party sounds");
+for (const n of G.SK.SOUND_NAMES) {
+  const w = G.SK.wavBytes(G.SK.makeSound(n)), v = new DataView(w.buffer);
+  ok(v.getUint16(22, true) === 2 && v.getUint32(24, true) === 48000 && v.getUint16(34, true) === 24, n + " is 24-bit 48 kHz stereo");
+}
 const r2 = G.fixRecord({ bank: "x", plays: null });
 ok(r2.bank === 0 && typeof r2.plays === "object" && Array.isArray(r2.badges), "broken saves are fixed");
 ok(G.HELP_TEXT.length > 500, "help text");

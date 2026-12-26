@@ -404,7 +404,7 @@ class Win {
     this.say("Settings. Level, game length, how you answer, voice, sounds and looks.", true);
   }
   helpPage(back) {
-    const text = NS.HELP_TEXT + "\n\nSound effects:\n" + Object.keys(NS.SK.SOUND_GUIDE).map(k => NS.SK.SOUND_GUIDE[k]).join(".\n") + ".";
+    const text = NS.HELP_TEXT + "\n\nSound effects:\n" + Object.keys(NS.SK.SOUND_GUIDE).map(k => NS.SK.SOUND_GUIDE[k]).join(".\n") + "." + "\n\nEach show's own sounds:\n" + Object.keys(NS.SK.SHOW_GUIDE).map(k => k + ": " + NS.SK.SHOW_GUIDE[k]).join(".\n") + ".";
     const l = this.reading(text, "Help"), b = this.button("_Back", back);
     this.page("help", "About and Help", [l, b], l, back, this.signedIn ? "about" : null);
     this.say("About and Help. The help text has focus. Press Escape to go back.", true);
