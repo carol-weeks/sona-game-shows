@@ -18,44 +18,52 @@ https://sona-groop.github.io/sona-game-shows/
 - Sona Million Climb, Sona Back to School, Sona Highland Suitcases and the mini games: each player plays a whole game in turn, then the host reads the final standings.
 - Your game is saved after every move, for the signed-in player. Save and leave goes back to the list. The game waits under Continue at the top of the Shows page, even after the app is closed, and picks up exactly where you left it. A finished game is removed. Guests cannot save games.
 
+## 400 levels in every game
+
+- All eight shows and all eight mini games have 400 levels. Win a level and you go on to the next.
+- Every level has its own rules and its own goal, and no two levels of a game are the same. The host reads them to you before you start.
+- The levels get harder a little at a time. The questions get harder, the other players get better, you get fewer helps and chances, and the prices in the mini games get closer.
+- Choose a game, and the level you have reached is ready: press 1. To play an earlier level again, type its number.
+- Finished levels are kept in your profile. With more than one player, you choose from player 1's levels, and everyone who reaches the goal finishes the level.
+- There are 2,830 questions and spelling words, and no question is used in two shows. The app remembers what each player has heard, and saves the repeats until you have heard the rest. Over 400 levels, questions do come back.
+
 ## The shows
 
 They play like famous TV game shows, but the names, questions, host, music and sounds are all our own.
 
-- **Sona Brain Board**: pick a category and a dollar amount, then answer the clue before the other two players. A wrong answer costs money, so you may pass. Lucky Clues are hidden on the boards, where you bet what you like. The Double Round is worth twice as much. Then everyone bets on the Last Clue. There are 28 categories of 5 clues each, and 16 Last Clues.
-- **Sona Crowd Favorites**: guess the most popular answers from the Sona crowd. Win the face-off to play the round. Three strikes and the other team can steal. The last rounds count double and triple. Win the game to play the Lightning Round: you and your teammate answer five quick questions, and 200 points wins $20,000. There are 45 questions. The crowd answers were made up for the game; they are not from a real survey.
-- **Sona Million Climb**: 15 questions up a money ladder from $100 to $1,000,000. $1,000 and $32,000 are safe. Three helps, each used once: Remove Two, Ask the Crowd and Call a Friend. From question 6 you lock in your answer. Walk away any time. There are 110 questions in five levels.
+- **Sona Brain Board**: pick a category and a dollar amount, then answer the clue before the other two players. A wrong answer costs money, so you may pass. Lucky Clues are hidden on the boards, where you bet what you like. The Double Round is worth twice as much. Then everyone bets on the Last Clue. There are 188 sets of 5 clues, so 940 clues, and 40 Last Clues.
+- **Sona Crowd Favorites**: guess the most popular answers from the Sona crowd. Win the face-off to play the round. Three strikes and the other team can steal. The last rounds count double and triple. Win the game to play the Lightning Round: you and your teammate answer five quick questions, and about 200 points, depending on the level, wins $20,000. There are 90 questions. The crowd answers were made up for the game; they are not from a real survey.
+- **Sona Million Climb**: 15 questions up a money ladder from $100 to $1,000,000. $1,000 and $32,000 are safe. Up to three helps, each used once: Remove Two, Ask the Crowd and Call a Friend. From question 6 you lock in your answer. Walk away any time. There are 532 questions in five groups, from very easy to very hard.
 - **Sona Price Party**: bid on prizes in the bidding row, closest without going over. Win and you play a pricing mini game. Then spin the Big Wheel, closest to one dollar without going over, with a $1,000 bonus for exactly one dollar. The winner bids on a showcase, and within $250 wins both showcases.
-- **Sona Irish Spelling Bee**: spell your way across Ireland, from the village hall in Dingle, through Galway, Kilkenny Castle and Cork, to the grand final in Dublin. The pronouncer says each word, but the word is never shown on the screen. Ask to hear it again, for the definition, or for a sentence. Miss a word and you are out at the end of the round, unless everyone misses. The last speller standing must spell one more word to win. There are 120 words in five rounds, and the final round has English words that came from Irish, like smithereens, galore and banshee. The word is spoken even when the host voice is turned off, because it is not on the screen.
+- **Sona Irish Spelling Bee**: spell your way across Ireland, from the village hall in Dingle, through Galway, Kilkenny Castle and Cork, to the grand final in Dublin. The pronouncer says each word, but the word is never shown on the screen. Ask to hear it again, for the definition, or for a sentence. Low levels let you miss a word or two. After that, a missed word puts you out at the end of the round, unless everyone misses. The last speller standing must spell one more word to win. There are 220 words in five groups, and the final round has English words that came from Irish, like smithereens, galore and banshee. The word is spoken even when the host voice is turned off, because it is not on the screen.
 - **Sona Highland Suitcases**, set in Scotland: three people from around Scotland, like a sheep farmer from Skye or a boat captain on Loch Ness, hope to win a date with you. Choose who you'd like to meet and what would bother you most. Each person opens a small, a medium and a large suitcase with a secret inside. You send one home after the medium suitcases and one after the large. Then you open one of your own suitcases, and your last pick decides. A yes wins a date, like a boat trip on Loch Ness or a weekend on Skye, and picking your best match of the three adds a bonus. Every secret is clean and friendly.
-- **Sona Twenty-One Trivia**: a card is turned up and a question is asked. Answer it right to win the card, then keep it or give it to another player. Get 21, or the closest without going over, and stay when you like. If the deck runs out, the closest to 21 wins the round. The winner plays the bonus round: place each card on one of three hands, and every hand that makes exactly 21 raises the prize, up to $100,000.
-- **Sona Back to School**: ten questions, two from each grade, first to fifth. Choose a classmate who can help: Peek at their answer, Copy it, or be Saved once. $25,000 is safe. Answer all ten for $500,000, then try the million dollar question. There are 100 school questions and 10 million dollar questions.
+- **Sona Twenty-One Trivia**: a card is turned up and a question is asked. Answer it right to win the card, then keep it or give it to another player. Get 21, or the closest without going over, and stay when you like. If the deck runs out, the closest to 21 wins the round. The winner plays the bonus round: place each card on one of three hands, and every hand that makes exactly 21 raises the prize, up to $100,000. It has 283 questions of its own.
+- **Sona Back to School**: ten questions from first to fifth grade. Choose a classmate who can help: Peek at their answer, Copy it, or be Saved once. $25,000 is safe. Answer all ten for $500,000, then try the million dollar question. Higher levels have fewer helps. There are 700 school questions and 25 million dollar questions.
 
 ## The Pricing Mini Games
 
 Played inside Sona Price Party, and on their own from the Mini Games tab:
 
-- **Up or Down**: say whether the real price of four groceries is higher or lower than the tag.
-- **Three Price Tags**: choose the right price tag out of three, three times.
-- **Digit by Digit**: win a car by choosing each digit of its price from two choices.
-- **Shopping Target**: buy groceries until your total is between $20 and $22.
+- **Up or Down**: say whether the real price of each grocery item is higher or lower than the tag.
+- **Three Price Tags**: choose the right price tag, three times.
+- **Digit by Digit**: win a car by choosing each digit of its price from a few choices.
+- **Shopping Target**: buy groceries until your total lands on the target, without going over.
 - **Bounce Board**: win chips by pricing groceries, then drop them down a board of pegs into slots worth up to $10,000. You hear each bounce.
-- **Mountain Hiker**: guess three prices. The hiker climbs one step for every 50 cents you are off. Don't let him fall.
-- **Bargain Pick**: pick the cheaper item in four pairs.
-- **Line Them Up**: put three prizes in order from cheapest to most expensive to win a car.
+- **Mountain Hiker**: guess the prices. The further off you are, the more steps the hiker climbs. Don't let him fall.
+- **Bargain Pick**: pick the cheaper item in each pair.
+- **Line Them Up**: put the prizes in order from cheapest to most expensive to win a car.
 
 Prices are game prices, close to typical United States store prices around 2026, not prices from any store. No brand names are used.
 
 ## Settings
 
-- **Level**: Easy, Medium or Hard. It changes how good the other players are, and how strict some mini games are.
 - **Game length**: Quick or Standard, for Brain Board, Crowd Favorites and Price Party.
 - **Answers**: choose from a list, or type your answers in Brain Board and Crowd Favorites. Typed answers forgive small spelling slips, and "what is" is fine but not needed.
 - Host voice, voice speed, sound effects and their volume, large text and high contrast.
 
 ## Keys
 
-- Number keys 1 to 9 choose. On the Shows page, 1 to 8 are the shows and 9 is the Pricing Mini Games. R or F5 hears it again.
+- Number keys 1 to 9 choose. On the levels page, 1 plays the level you have reached. On the Shows page, 1 to 8 are the shows and 9 is the Pricing Mini Games. R or F5 hears it again.
 - F1 help. F2 voice on or off. F3 sound effects on or off. Escape goes back.
 - Control+1 to 6 open the tabs: Shows, Mini Games, My Bank, Sign In, Settings, About.
 - When a box to type in appears, it has focus. Type and press Enter.
@@ -64,7 +72,7 @@ Every control has a name for screen readers (Orca and Linda on Linux, TalkBack o
 
 ## Profiles, the Sona Bank and badges
 
-Sign in with a profile, which can have a password, or play as a guest. Your Sona Bank adds up your winnings from every show. My Bank lists your best in each show, your recent shows and 23 badges, like New Wheels for winning a car and Millionaire for the top prize. Everything stays on your own device. Nothing is sent anywhere.
+Sign in with a profile, which can have a password, or play as a guest. Your Sona Bank adds up your winnings from every show. My Bank lists your best in each show, your finished levels, your recent shows and 27 badges, like New Wheels for winning a car and Millionaire for the top prize. Everything stays on your own device. Nothing is sent anywhere.
 
 ## Sounds
 
@@ -92,7 +100,7 @@ Help (F1) lists every sound.
 
 ## Tests
 
-- `node tests/test_shows.js`: a robot plays every show and mini game 168 times on every setting, with 1 to 4 players (more than 2,000 games), and checks every screen. Partway through most games it saves, continues the saved game, and checks that it comes back exactly the same. It also checks the questions themselves. Nix runs it during the build.
+- `node tests/test_shows.js`: a robot plays all 400 levels of every show and mini game, with 1 to 4 players, and checks every screen. It checks that every level can be finished, and that no two levels of a game are the same. Partway through most games it saves, continues the saved game, and checks that it comes back exactly the same. It also checks the questions themselves. Nix runs it during the build.
 - `electron tests/web_smoke.js`: plays the web app with the keyboard on a hidden display, with 1 to 4 players, a second profile signing in with its password, and save and continue.
 - `GAME_SHOWS_SELFTEST=1 GAME_SHOWS_SILENT=1 sona-game-shows`: the Linux app plays every show with the number keys on a hidden display, with 1 to 4 players and save and continue.
 

@@ -5,7 +5,7 @@
 
 stdenv.mkDerivation {
   pname = "sona-game-shows";
-  version = "1.1.0";
+  version = "1.3.0";
   src = lib.cleanSource ./.;
   nativeBuildInputs = [ wrapGAppsHook3 gobject-introspection nodejs ];
   buildInputs = [ gjs gtk3 at-spi2-core gsettings-desktop-schemas gst_all_1.gstreamer gst_all_1.gst-plugins-base gst_all_1.gst-plugins-good ];
@@ -20,7 +20,7 @@ stdenv.mkDerivation {
     runHook preInstall
     d=$out/share/sona-game-shows
     mkdir -p $d/www $d/linux $out/bin
-    cp www/sounds.js www/board.js www/surveys.js www/climb.js www/school.js www/prices.js www/spelling.js www/highland.js www/shows.js $d/www/
+    cp www/sounds.js www/board.js www/board2.js www/surveys.js www/climb.js www/school.js www/prices.js www/spelling.js www/highland.js www/more.js www/more2.js www/facts.js www/levels.js www/shows.js $d/www/
     cp linux/main.js linux/makesounds.js linux/speak_helper.py linux/app_voices.py $d/linux/
     cat > $out/bin/sona-game-shows <<SH
     #!${stdenv.shell}
@@ -35,7 +35,7 @@ stdenv.mkDerivation {
     gappsWrapperArgs+=(--prefix PATH : ${lib.makeBinPath [ python3 espeak-ng procps gjs ]})
   '';
   meta = {
-    description = "Sona Game Shows: five game shows and eight pricing mini games for blind and sighted players";
+    description = "Sona Game Shows: eight game shows and eight pricing mini games for blind and sighted players";
     license = lib.licenses.agpl3Plus;
     mainProgram = "sona-game-shows";
     platforms = lib.platforms.linux;

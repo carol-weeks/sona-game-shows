@@ -36,6 +36,16 @@ app.whenReady().then(async () => {
           go("Shows");
           if (SHOWS.some(s => s.id === id)) key(String(SHOWS.findIndex(s => s.id === id) + 1));
           else { key(String(SHOWS.length + 1)); key(String(MINIS.findIndex(m => m.id === id) + 1)); }
+          const open = topLevel(rec(), id);
+          ok(document.activeElement.textContent === "Play level " + open && document.querySelector("#main").textContent.indexOf("To finish this level, ") > 0, "levels page: " + document.title);
+          if (style === "type") {
+            // The last level, by typing its number. A level that is not open is refused.
+            rec().levels[id] = 399; startPage(id);
+            const box = document.getElementById("level"), enter = () => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+            box.value = "401"; enter(); ok(document.activeElement === box, "level 401 is refused");
+            box.value = "400"; enter();
+          } else key("1");
+          const played = style === "type" ? 400 : open;
           ok(document.title.indexOf("Sona Game Shows") > 0 && btns().some(b => b.textContent.startsWith("4 players")), "players page");
           const count = style === "choose" ? 1 : 1 + (ids.indexOf(id) % 4);
           key(String(count));
@@ -57,6 +67,8 @@ app.whenReady().then(async () => {
             }
           }
           ok(shown.done, id + " finished");
+          ok(sess.game.lv === played, "played level " + played);
+          if (shown.nextLevel) ok(document.activeElement.textContent === "Go on to level " + (played + 1), "the next level has focus");
           ok(btns().some(b => b.textContent === "Back to the list"), "back button at the end");
         }
       }
@@ -65,7 +77,7 @@ app.whenReady().then(async () => {
       // A second profile joins a game with its password, and its winnings are saved too.
       go("Sign In"); go("Make a new profile"); { const i2 = document.querySelectorAll("#main input"); i2[0].value = "Lee"; i2[1].value = i2[2].value = "pw2"; go("Make my profile"); await tick(300); }
       go("Sign In"); go("Switch profile"); go("Sam"); document.querySelector("#main input").value = "pw1"; go("Sign in"); await tick(300);
-      key("1"); key("2"); go("Lee"); document.querySelector("#main input").value = "pw2"; go("Sign in"); await tick(300);
+      key("1"); key("1"); key("2"); go("Lee"); document.querySelector("#main input").value = "pw2"; go("Sign in"); await tick(300);
       ok(document.title.startsWith("Sona Brain Board"), "two player Brain Board started: " + document.title);
       // Save and leave partway, then continue.
       for (let i = 0; i < 4; i++) { if (shown.input) { const a = document.getElementById("answer"); a.value = String(20 + Math.floor(Math.random() * 900)); a.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); } else key("1"); }

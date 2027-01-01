@@ -21,7 +21,7 @@ var BOARD = [
     ["This president gave the Gettysburg Address.", "Abraham Lincoln", "lincoln", "abe lincoln"],
     ["The third president, he wrote most of the Declaration of Independence.", "Thomas Jefferson", "jefferson"],
     ["The teddy bear is named after this president.", "Theodore Roosevelt", "teddy roosevelt", "roosevelt"],
-    ["This president gave radio talks called fireside chats and led the country in World War Two.", "Franklin D. Roosevelt", "franklin roosevelt", "fdr", "roosevelt", "franklin delano roosevelt"]]],
+    ["This president from Missouri was in office when World War Two ended.", "Harry Truman", "truman", "harry s truman"]]],
   ["Colors", [
     ["Stop signs in the United States are this color.", "red"],
     ["Mix blue and yellow to get this color.", "green"],

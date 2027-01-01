@@ -15,15 +15,15 @@ const HERE = GLib.path_get_dirname(System.programPath || System.programInvocatio
 const WWW = GLib.getenv("GAME_SHOWS_WWW") || GLib.build_filenamev([HERE, "..", "www"]);
 const SILENT = !!GLib.getenv("GAME_SHOWS_SILENT");   // tests: no speech, no sound
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
-const FILES = ["sounds.js", "board.js", "surveys.js", "climb.js", "school.js", "prices.js", "spelling.js", "highland.js", "shows.js"];
+const FILES = ["sounds.js", "board.js", "board2.js", "surveys.js", "climb.js", "school.js", "prices.js", "spelling.js", "highland.js", "more.js", "more2.js", "facts.js", "levels.js", "shows.js"];
 const NS = (0, eval)(FILES.map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ VERSION, APP_NAME, SHOWS, MINIS, BADGES, SK, HELP_TEXT, startShow, makeRng, newRecord, fixRecord, dollars, Session, newGame, savedLine, showTitle })");
+  "\n;({ VERSION, APP_NAME, SHOWS, MINIS, BADGES, SK, HELP_TEXT, startShow, makeRng, newRecord, fixRecord, dollars, Session, newGame, savedLine, showTitle, LEVELS, levelsDone, topLevel, levelText, levelsNote })");
 const NAME = NS.APP_NAME;
 
 // ---- Settings and profiles ---------------------------------------------------------------
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-game-shows"]);
 const PROFILES = GLib.build_filenamev([CONFIG_DIR, "profiles.json"]);
-const DEFAULTS = { speech: true, speakMenus: null, rate: 175, sounds: true, effectsVolume: 80, level: "Medium", length: "Standard", answers: "choose", large: false, contrast: false };
+const DEFAULTS = { speech: true, speakMenus: null, rate: 175, sounds: true, effectsVolume: 80, length: "Standard", answers: "choose", large: false, contrast: false };
 function loadStore() { try { const st = JSON.parse(readText(PROFILES)); st.users = st.users || {}; return st; } catch (e) { return { last: null, users: {} }; } }
 function saveStore(st) { try { GLib.mkdir_with_parents(CONFIG_DIR, 0o700); GLib.file_set_contents(PROFILES, JSON.stringify(st, null, 1)); GLib.chmod(PROFILES, 0o600); return true; } catch (e) { return false; } }
 function hashPin(pin, salt) { return GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, salt + ":" + pin, -1); }
@@ -211,15 +211,15 @@ class Win {
   // ---- the lists of shows and mini games
   showsPage(greet) {
     const r = this.rec(), st = this.settings;
-    const items = NS.SHOWS.map((s, i) => this.plain((i + 1) + ". " + s.title + (r.best[s.id] ? ". Your best: " + NS.dollars(r.best[s.id]) : ""), () => this.startPage(s.id), s.about));
+    const items = NS.SHOWS.map((s, i) => this.plain((i + 1) + ". " + s.title + this.levelsText(s.id) + (r.best[s.id] ? ". Your best: " + NS.dollars(r.best[s.id]) : ""), () => this.startPage(s.id), s.about));
     const minis = this.plain((NS.SHOWS.length + 1) + ". Pricing Mini Games", () => this.minisPage(), "Play the eight pricing games from Sona Price Party on their own");
     const sg = this.savedGames(), saved = Object.keys(sg).map(k => this.plain(NS.savedLine(sg[k]), () => this.resume(k)));
-    this.page("shows", "Shows", [...saved, this.label("Your Sona Bank: " + NS.dollars(r.bank) + ". Choose a show. Level: " + st.level + ". Game length: " + st.length + ". Answers: " + (st.answers === "type" ? "typed" : "chosen from a list") + ". Change these in Settings."), ...items, minis], saved[0] || items[0], null, "shows");
+    this.page("shows", "Shows", [...saved, this.label("Your Sona Bank: " + NS.dollars(r.bank) + ". Choose a show, then a level. Game length: " + st.length + ". Answers: " + (st.answers === "type" ? "typed" : "chosen from a list") + ". Change these in Settings."), ...items, minis], saved[0] || items[0], null, "shows");
     this.keyFn = k => { const n = parseInt(k, 10); if (n >= 1 && n <= NS.SHOWS.length) { this.startPage(NS.SHOWS[n - 1].id); return true; } if (n === NS.SHOWS.length + 1) { this.minisPage(); return true; } return false; };
     this.say((greet ? greet + " " : "") + "Shows. Your Sona Bank has " + NS.dollars(r.bank) + ". " + (saved.length ? saved.length + " saved game" + (saved.length > 1 ? "s are" : " is") + " waiting at the top. " : "") + "Press 1 to " + NS.SHOWS.length + " for a show, or " + (NS.SHOWS.length + 1) + " for the Pricing Mini Games.", true);
   }
   minisPage() {
-    const r = this.rec(), items = NS.MINIS.map((m, i) => this.plain((i + 1) + ". " + m.title + (r.minisWon.indexOf(m.id) >= 0 ? ", won before" : ""), () => this.startPage(m.id), m.about));
+    const r = this.rec(), items = NS.MINIS.map((m, i) => this.plain((i + 1) + ". " + m.title + (r.minisWon.indexOf(m.id) >= 0 ? ", won before" : "") + this.levelsText(m.id), () => this.startPage(m.id), m.about));
     this.page("minis", "Pricing Mini Games", [this.label("The pricing games from Sona Price Party, to play on their own. You have won " + r.minisWon.length + " of " + NS.MINIS.length + "."), ...items], items[0], () => this.showsPage(), "minis");
     this.keyFn = k => { const n = parseInt(k, 10); if (n >= 1 && n <= NS.MINIS.length) { this.startPage(NS.MINIS[n - 1].id); return true; } return false; };
     this.say("Pricing Mini Games. Press 1 to 8, or choose one.", true);
@@ -228,22 +228,46 @@ class Win {
   backToList() { if (this.isShow()) this.showsPage(); else this.minisPage(); }
   savedGames() { const u = this.user ? this.store.users[this.user] : null; if (!u) return {}; if (!u.saved || typeof u.saved !== "object") u.saved = {}; return u.saved; }
   // ---- players: 1 to 4 people take turns on this computer
+  levelsText(id) { const n = NS.levelsDone(this.rec(), id); return n ? ". Levels finished: " + n + " of " + NS.LEVELS : ""; }
+  // First choose a level, then how many players.
   startPage(id) {
     this.current = id;
-    const title = NS.showTitle(id), me = this.user || "Guest", first = [{ name: me, guest: !this.user }];
-    const bs = [1, 2, 3, 4].map(n => this.plain(n + (n === 1 ? " player, just " + me : " players"), () => n === 1 ? this.startGame(id, first) : this.choosePlayer(id, first, n), "Key " + n));
-    const kids = [this.label("How many players? Up to four people can take turns on this computer. Each player signs in, or plays as a guest.")].concat(bs);
-    if (this.user && this.savedGames()[id]) kids.unshift(this.label("You already have a saved game of " + title + ". Starting a new one replaces it."));
-    kids.push(this.button("_Back", () => this.backToList()));
-    this.page("players", title, kids, bs[0], () => this.backToList(), this.isShow(id) ? "shows" : "minis");
-    this.keyFn = k => { const n = parseInt(k, 10); if (n >= 1 && n <= 4) { bs[n - 1].clicked(); return true; } return false; };
-    this.say(title + ". How many players? Press 1, 2, 3 or 4.", true);
+    const title = NS.showTitle(id), r = this.rec(), top = NS.topLevel(r, id), note = NS.levelsNote(r, id), about = "Level " + top + ". " + NS.levelText(id, top), toList = () => this.backToList();
+    const first = this.plain("Play level " + top, () => this.playersPage(id, top), "Key 1");
+    const kids = [this.label(note), this.label(about), first];
+    if (top > 1) {
+      const [box, e] = this.entry("Or _type a level number from 1 to " + top + " to play it again:", false);
+      const send = () => {
+        const t = e.get_text().trim(), n = /^\d+$/.test(t) ? parseInt(t, 10) : 0;
+        if (n >= 1 && n <= top) { this.playersPage(id, n); return; }
+        this.audio.play("wrong"); this.say("Please type a level number from 1 to " + top + ".", true); e.grab_focus();
+      };
+      e.connect("activate", send);
+      kids.push(box, this.button("Play t_hat level", send));
+      this.levelEntry = e;
+    }
+    kids.push(this.button("_Back", toList));
+    this.page("levels", title, kids, first, toList, this.isShow(id) ? "shows" : "minis");
+    this.keyFn = k => { if (k === "1") { first.clicked(); return true; } return false; };
+    this.say(title + ". " + note + " " + about + " Press 1 to play level " + top + (top > 1 ? ", or type the number of a level to play again." : "."), true);
   }
-  choosePlayer(id, chosen, total) {
+  playersPage(id, lv) {
+    this.current = id;
+    const title = NS.showTitle(id), me = this.user || "Guest", first = [{ name: me, guest: !this.user }];
+    const bs = [1, 2, 3, 4].map(n => this.plain(n + (n === 1 ? " player, just " + me : " players"), () => n === 1 ? this.startGame(id, first, lv) : this.choosePlayer(id, first, n, lv), "Key " + n));
+    const levels = () => this.startPage(id);
+    const kids = [this.label("Level " + lv + ". " + NS.levelText(id, lv)), this.label("How many players? Up to four people can take turns on this computer. Each player signs in, or plays as a guest.")].concat(bs);
+    if (this.user && this.savedGames()[id]) kids.unshift(this.label("You already have a saved game of " + title + ". Starting a new one replaces it."));
+    kids.push(this.button("_Back", levels));
+    this.page("players", title + ", level " + lv, kids, bs[0], levels, this.isShow(id) ? "shows" : "minis");
+    this.keyFn = k => { const n = parseInt(k, 10); if (n >= 1 && n <= 4) { bs[n - 1].clicked(); return true; } return false; };
+    this.say(title + ", level " + lv + ". How many players? Press 1, 2, 3 or 4.", true);
+  }
+  choosePlayer(id, chosen, total, lv) {
     const k = chosen.length + 1, title = NS.showTitle(id);
-    if (k > total) { this.startGame(id, chosen); return; }
-    const taken = chosen.map(c => c.name.toLowerCase()), add = entry => this.choosePlayer(id, chosen.concat([entry]), total);
-    const again = () => this.choosePlayer(id, chosen, total);
+    if (k > total) { this.startGame(id, chosen, lv); return; }
+    const taken = chosen.map(c => c.name.toLowerCase()), add = entry => this.choosePlayer(id, chosen.concat([entry]), total, lv);
+    const again = () => this.choosePlayer(id, chosen, total, lv), toPlayers = () => this.playersPage(id, lv);
     const names = Object.keys(this.store.users).filter(n => taken.indexOf(n.toLowerCase()) < 0).sort((a, b) => a.localeCompare(b));
     const people = names.map(n => this.plain(n, () => {
       const u = this.store.users[n]; if (!u.salt) { add({ name: n }); return; }
@@ -256,7 +280,7 @@ class Win {
     let guestName = "Player " + k; while (taken.indexOf(guestName.toLowerCase()) >= 0) guestName += " B";
     const guest = this.plain("Play as a guest, " + guestName, () => add({ name: guestName, guest: true }), "Winnings are not saved");
     const fresh = this.button("Make a _new profile", () => this.newProfilePage(false, n => add({ name: n })));
-    this.page("pick", title + ": player " + k, [this.label("Who is player " + k + " of " + total + "? Choose a profile, play as a guest, or make a new profile.")].concat(people, [guest, fresh, this.button("_Back", () => this.startPage(id))]), people[0] || guest, () => this.startPage(id), null);
+    this.page("pick", title + ": player " + k, [this.label("Who is player " + k + " of " + total + "? Choose a profile, play as a guest, or make a new profile.")].concat(people, [guest, fresh, this.button("_Back", toPlayers)]), people[0] || guest, toPlayers, null);
     this.say("Who is player " + k + "? " + (names.length ? "Choose a name, " : "") + "play as a guest, or make a new profile.", true);
   }
   playersFor(entries) {
@@ -266,16 +290,16 @@ class Win {
     });
   }
   // ---- playing a game
-  startGame(id, entries) {
+  startGame(id, entries, lv) {
     this.current = id;
-    const game = NS.newGame(id, this.settings, entries, (Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);
+    const game = NS.newGame(id, this.settings, entries, (Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0, lv);
     this.run(() => new NS.Session(game, this.playersFor(entries), () => this.persist()));
   }
   resume(id) {
     const game = this.savedGames()[id];
     this.current = id;
     this.run(() => new NS.Session(JSON.parse(JSON.stringify(game)), this.playersFor(game.names), () => this.persist()),
-      () => { delete this.savedGames()[id]; this.persist(); this.showsPage(); this.say("Sorry, that saved game could not be continued, so it was removed.", true); });
+      () => { delete this.savedGames()[id]; this.persist(); this.showsPage(); this.say("Sorry, that saved game is from an older version and could not be continued, so it was removed. You can start a new one.", true); });
   }
   run(make, failed) {
     try { this.sess = make(); } catch (e) { logError(e); if (failed) failed(); else this.say("Something went wrong: " + e.message, true); return; }
@@ -309,9 +333,10 @@ class Win {
     kids.push(this.button("_Hear it again", () => this.say(scr.text, true, scr.say), "Key R"));
     const canSave = this.user && !this.sess.game.names[0].guest;
     if (scr.done) {
-      const again = this.button("_Play again with the same players", () => this.startGame(this.sess.game.show, this.sess.game.names));
-      kids.push(again, this.button("_Back to the list", () => this.backToList()));
-      if (!bs.length && !focus) focus = again;
+      const g = this.sess.game, on = scr.nextLevel ? this.button("Go on to level " + scr.nextLevel, () => this.startGame(g.show, g.names, scr.nextLevel), "With the same players") : null;
+      const again = this.button("_Play level " + g.lv + " again", () => this.startGame(g.show, g.names, g.lv), "With the same players");
+      kids.push(...(on ? [on] : []), again, this.button("_Choose another level", () => this.startPage(g.show)), this.button("_Back to the list", () => this.backToList()));
+      if (!bs.length && !focus) focus = on || again;
     } else {
       if (canSave) kids.push(this.button("_Save and leave", () => { this.speaker.stop(); this.keep(); this.backToList(); this.say("Saved. Find it under Continue on the Shows page.", true); }, "Continue later from the Shows page"));
       kids.push(this.button(canSave ? "_Leave and delete this game" : "_Leave the show", () => { this.speaker.stop(); if (canSave) { delete this.savedGames()[this.sess.game.show]; this.persist(); } this.backToList(); }, "Money from this game is not kept"));
@@ -330,7 +355,7 @@ class Win {
   // ---- my bank
   bankPage() {
     const r = this.rec(), lines = ["Your Sona Bank has " + NS.dollars(r.bank) + "."];
-    NS.SHOWS.concat(NS.MINIS).forEach(s => { if (r.plays[s.id]) lines.push(s.title + ": played " + r.plays[s.id] + ", won " + (r.wins[s.id] || 0) + ", best " + NS.dollars(r.best[s.id] || 0) + "."); });
+    NS.SHOWS.concat(NS.MINIS).forEach(s => { if (r.plays[s.id]) lines.push(s.title + ": played " + r.plays[s.id] + ", won " + (r.wins[s.id] || 0) + ", best " + NS.dollars(r.best[s.id] || 0) + ", levels finished " + NS.levelsDone(r, s.id) + " of " + NS.LEVELS + "."); });
     lines.push("", "Badges: " + r.badges.length + " of " + NS.BADGES.length + ".");
     NS.BADGES.forEach(b => lines.push((r.badges.indexOf(b[0]) >= 0 ? "Earned: " : "Not yet: ") + b[1] + ". " + b[2]));
     lines.push("", r.history.length ? "Recent shows, newest first:" : "No shows played yet.");
@@ -342,7 +367,7 @@ class Win {
   }
   clearPage() {
     const no = this.button("_No, keep it all", () => this.bankPage());
-    this.page("clear", "Start over?", [this.label("This empties the Sona Bank and removes every badge and result for " + (this.user || "the guest") + ". It cannot be undone."), no,
+    this.page("clear", "Start over?", [this.label("This empties the Sona Bank and removes every badge, result and finished level for " + (this.user || "the guest") + ". It cannot be undone."), no,
       this.button("_Yes, start over", () => { const r = this.rec(), f = NS.newRecord(); for (const k in f) r[k] = f[k]; this.persist(); this.bankPage(); this.say("Your bank is empty. A fresh start!", true); })], no, () => this.bankPage(), "bank");
     this.say("Start over? This cannot be undone. Choose No or Yes.", true);
   }
@@ -394,14 +419,14 @@ class Win {
       });
       frame.add(box); frame._first = first; return frame;
     };
-    const lvl = radios("Level", "level", [["Easy", "_Easy: the other players make more mistakes"], ["Medium", "_Medium"], ["Hard", "_Hard: the other players are sharp"]]);
-    this.page("settings", "Settings", [lvl, radios("Game length", "length", [["Quick", "_Quick"], ["Standard", "S_tandard"]]),
+    const len = radios("Game length", "length", [["Quick", "_Quick"], ["Standard", "S_tandard"]]);
+    this.page("settings", "Settings", [len,
       radios("Answers in Brain Board and Crowd Favorites", "answers", [["choose", "_Choose from a list"], ["type", "T_ype my answers"]]),
       check("Host _voice (reads every screen)", "speech"), check("Read _buttons aloud as I move", "speakMenus"), scale("Voice _speed:", "rate", 90, 320, 5),
       check("Sound e_ffects", "sounds"), scale("Effects vo_lume:", "effectsVolume", 0, 100, 5),
       check("_Large text", "large", () => this.applyStyle()), check("High c_ontrast", "contrast", () => this.applyStyle()),
-      this.label(this.user ? "Settings are saved for " + this.user + "." : "You are a guest: settings are not saved."), this.button("He_lp", () => this.helpPage(() => this.settingsPage()))], lvl._first, () => this.showsPage(), "settings");
-    this.say("Settings. Level, game length, how you answer, voice, sounds and looks.", true);
+      this.label(this.user ? "Settings are saved for " + this.user + "." : "You are a guest: settings are not saved."), this.button("He_lp", () => this.helpPage(() => this.settingsPage()))], len._first, () => this.showsPage(), "settings");
+    this.say("Settings. Game length, how you answer, voice, sounds and looks.", true);
   }
   helpPage(back) {
     const text = NS.HELP_TEXT + "\n\nSound effects:\n" + Object.keys(NS.SK.SOUND_GUIDE).map(k => NS.SK.SOUND_GUIDE[k]).join(".\n") + "." + "\n\nEach show's own sounds:\n" + Object.keys(NS.SK.SHOW_GUIDE).map(k => k + ": " + NS.SK.SHOW_GUIDE[k]).join(".\n") + ".";
@@ -461,17 +486,23 @@ function selfTest(w) {
     for (const answers of ["choose", "type"]) {
       w.settings.answers = answers; w.settings.length = "Quick";
       const count = answers === "choose" ? 1 : 1 + (n % 4);
+      const top = answers === "type" && n % 3 === 0 ? 400 : n % 3 === 1 ? 137 : 1;
+      w.rec().levels[s.id] = top - 1;
       w.startPage(s.id);
+      check(w.pageId === "levels" && w.win.get_focus() instanceof Gtk.Button, "levels page for " + s.id);
+      if (top === 137) { w.rec().levels[s.id] = 399; w.startPage(s.id); w.levelEntry.set_text("999"); w.levelEntry.activate(); check(w.pageId === "levels", "a level that does not exist is refused"); w.levelEntry.set_text("137"); w.levelEntry.activate(); }
+      else check(w.keyFn("1"), "level key");
       check(w.pageId === "players" && w.keyFn(String(count)), "players page for " + s.id);
       for (let k = 2; k <= count; k++) { check(w.pageId === "pick", "choose player " + k); const g = w.stack.get_visible_child().get_child().get_child().get_children().filter(x => x instanceof Gtk.Button && /^Play as a guest/.test(x.get_label())); check(g.length === 1, "guest button"); g[0].clicked(); }
       screens += playOut(s.id + " with " + count); games++;
       check(!w.savedGames()[s.id], s.id + " is not saved after it ends");
+      check(w.sess.game.lv === top, "played level " + top);
       if (count > 1) check(/Final standings/.test(w.shown.text), s.id + " reads the standings");
     }
   });
   check(w.rec().history.length === games, "every show was saved for Sam: " + w.rec().history.length);
   // Lee joins with a password; save and leave partway; continue exactly; finish.
-  w.startPage("board"); w.keyFn("2");
+  w.startPage("board"); w.keyFn("1"); w.keyFn("2");
   const lee = w.stack.get_visible_child().get_child().get_child().get_children().filter(x => x instanceof Gtk.Button && x.get_label() === "Lee")[0];
   check(lee, "Lee is offered"); lee.clicked();
   check(w.pageId === "password", "Lee's password is asked"); const pe = w.win.get_focus(); pe.set_text("pw"); pe.activate();
